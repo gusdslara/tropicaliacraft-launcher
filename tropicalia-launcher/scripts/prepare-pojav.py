@@ -271,4 +271,13 @@ dependencies {
     }
 }
 ''', encoding='utf-8')
+# Auto-update and notices from apps.gustavolara.pro: the native gl-updater module, vendored in the engine
+# with ../apps-hub/tools/sync-android.sh tools/pojav-android (run it again to update the module).
+if not (engine / 'gl-updater/build.gradle.kts').is_file():
+    raise RuntimeError(f'Missing {engine}/gl-updater: run apps-hub/tools/sync-android.sh {engine}')
+patch(engine / 'settings.gradle', "include ':app_pojavlauncher'\n", "include ':app_pojavlauncher'\ninclude ':gl-updater'\n")
+patch(gradle, "    implementation 'androidx.webkit:webkit:1.14.0'\n",
+      "    implementation 'androidx.webkit:webkit:1.14.0'\n    implementation project(':gl-updater')\n")
+patch(manifest, '    </application>',
+      '        <meta-data android:name="pro.gustavolara.apps.APP_ID" android:value="tropicalia-launcher" />\n    </application>')
 print(f'Tropicalia overlay prepared at {engine}')

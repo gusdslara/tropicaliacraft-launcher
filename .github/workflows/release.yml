@@ -107,14 +107,27 @@ jobs:
           bin=../tools/horizon-android/target/${{ matrix.target && format('{0}/', matrix.target) || '' }}release
           bun scripts/stage-horizon.mjs --bin "$bin" --no-data
 
+      # The updater key (~/.config/gustavolara-apps/tauri/tropicalia-launcher.key) stays on the maintainer's
+      # machine: without the secret the installers are built without .sig files and signed locally
+      # before they go to apps.gustavolara.pro (see README, "Releases").
+      - name: Updater signing mode
+        id: updkey
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "extra=" >> "$GITHUB_OUTPUT"
+          else echo 'extra=--config {"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_OUTPUT"; fi
       - uses: tauri-apps/tauri-action@action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           projectPath: tropicalia-launcher
           tauriScript: bun run tauri
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+          args: ${{ matrix.target && format('--target {0}', matrix.target) || '' }} ${{ steps.updkey.outputs.extra }}
 
   checksums:
     needs: [create-release, desktop]

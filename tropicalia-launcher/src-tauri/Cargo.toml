@@ -1,6 +1,6 @@
 [package]
 name = "tropicalia-launcher"
-version = "0.1.0"
+version = "0.1.1"
 description = "Tropicalia Universal Launcher - Minecraft Java (Vanilla, Fabric, Quilt, Forge, NeoForge) + servidores híbridos"
 authors = ["TropicaliaCraft"]
 edition = "2024"
@@ -45,6 +45,9 @@ sysinfo = { version = "0.33", default-features = false, features = ["system"] }
 # (Windows Credential Manager/DPAPI, macOS Keychain, Linux Secret Service).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+# Atualização automática pelo apps.gustavolara.pro (mesma regra de versões menores do package.json).
+tauri-plugin-updater = "~2.14"
+tauri-plugin-process = "~2.4"
 
 # Só para testar se a biblioteca da bandeja existe antes de criar o ícone (sem ela o tray-icon dá panic).
 [target.'cfg(target_os = "linux")'.dependencies]

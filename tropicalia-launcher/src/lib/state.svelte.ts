@@ -2,6 +2,7 @@
 import { call, isTauri, kv, on, secrets } from '$lib/platform';
 import * as ms from '$lib/services/microsoft-auth';
 import { checkForLauncherUpdates, type CheckUpdateResult } from '$lib/services/updates';
+import { checkAndUpdate } from '$lib/services/auto-update';
 import { DEFAULT_PROPERTIES, PUMPKIN_INITIAL, engine, resolveJar } from '$lib/services/server-engines';
 import type {
 	Account,
@@ -137,6 +138,8 @@ class App {
 	updateAvailable = $state<CheckUpdateResult | null>(null);
 	updateModalOpen = $state(false);
 	#updateDismissedThisSession = false;
+	/** atualização automática do desktop em andamento (apps.gustavolara.pro) */
+	selfUpdate = $state<{ version: string; progress: number; restarting: boolean } | null>(null);
 
 	activeAccount = $derived(
 		this.accounts.find((a) => a.id === this.settings.activeAccountId) ?? this.accounts[0]
@@ -288,11 +291,35 @@ class App {
 		}
 		this.ready = true;
 
-		// Checagem automática e transparente de atualização ao inicializar
+		// Checagem automática e transparente de atualização ao inicializar e a cada 6 h
 		this.checkUpdates(false);
+		setInterval(() => this.checkUpdates(false), 6 * 60 * 60 * 1000);
 	}
 
 	async checkUpdates(forceModal = true) {
+		// Android: o módulo nativo gl-updater baixa e instala sozinho; sem o modal antigo para não haver dois.
+		if (isTauri && /android/i.test(navigator.userAgent)) {
+			if (forceModal) toasts.info('No Android o launcher se atualiza sozinho quando sai versão nova.');
+			return;
+		}
+		// Desktop: primeiro o apps.gustavolara.pro (tauri-plugin-updater, assinado), que baixa, instala e
+		// reinicia sem perguntar. Só se ele falhar (fora do ar, sem build para esta plataforma) cai no
+		// manifesto antigo do tropicaliacraft.online com o modal.
+		if (isTauri) {
+			let failed = false;
+			const updating = await checkAndUpdate((st) => {
+				if (st.state === 'error') failed = true;
+				else if (st.state === 'available') this.selfUpdate = { version: st.version, progress: 0, restarting: false };
+				else if (st.state === 'downloading') this.selfUpdate = { version: st.version, progress: st.progress, restarting: false };
+				else if (st.state === 'restarting') this.selfUpdate = { version: st.version, progress: 100, restarting: true };
+			});
+			if (updating) return;
+			this.selfUpdate = null;
+			if (!failed) {
+				if (forceModal) toasts.ok('Seu launcher já está na versão mais recente!');
+				return;
+			}
+		}
 		try {
 			const res = await checkForLauncherUpdates();
 			if (res.hasUpdate) {

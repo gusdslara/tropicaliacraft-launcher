@@ -96,6 +96,13 @@ debug APK. See [`tropicalia-launcher/README.md`](tropicalia-launcher/README.md).
 `v*` tag is pushed: Windows, Linux and macOS on GitHub Actions; the signed Android APK is built
 locally (the release key is never stored in the repository) and attached to the same release.
 
+**Auto-update.** The desktop app updates itself from `https://apps.gustavolara.pro/v1/tropicalia-launcher/tauri.json`
+(falls back to the old `tropicaliacraft.online` manifest); the Android APK uses the native `gl-updater` module.
+Desktop builds need the updater key: `TAURI_SIGNING_PRIVATE_KEY_PATH=~/.config/gustavolara-apps/tauri/tropicalia-launcher.key`
+(in CI, the `TAURI_SIGNING_PRIVATE_KEY` secret). Publish each bundle with
+`../apps-hub/publish.py tauri tropicalia-launcher <bundle> --sig <bundle>.sig --target <os-arch> --version X`
+and the APK with `../apps-hub/publish.py android tropicalia-launcher <apk>` (raise `-PtropicaliaVersionCode` first).
+
 ### Pulling upstream changes
 
 Each vendored project is a `git subtree --squash`, so our patches stay in our history and upstream

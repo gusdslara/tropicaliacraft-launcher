@@ -5,6 +5,7 @@
 	import { detectLanguage, i18n } from '$lib/i18n';
 	import AccountsModal from '$lib/components/AccountsModal.svelte';
 	import UpdateModal from '$lib/components/UpdateModal.svelte';
+	import SelfUpdateNotice from '$lib/components/SelfUpdateNotice.svelte';
 	import LaunchPresentation from '$lib/components/LaunchPresentation.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 	import { ChevronDown, Gamepad2, House, Settings, Shirt } from 'lucide-svelte';
@@ -96,6 +97,7 @@
 
 <AccountsModal />
 <UpdateModal />
+<SelfUpdateNotice />
 <Toasts />
 
 <style>
