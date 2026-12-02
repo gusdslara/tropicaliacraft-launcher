@@ -29,10 +29,10 @@ def patch(path, old, new):
         raise RuntimeError(f'Upstream incompatible: expected patch not found in {path}')
     path.write_text(source.replace(old, new, 1), encoding='utf-8')
 
-# Keep this integrated APK newer than the initial Tauri 0.1.0 package (10000001).
+# Keep this integrated APK newer than the previous release (0.1.0 = 10000002); bump with package.json.
 patch(app / 'build.gradle', 'versionCode getDateSeconds()',
-      'versionCode((project.findProperty("tropicaliaVersionCode") ?: "10000002").toInteger())')
-patch(app / 'build.gradle', 'versionName getVersionName()', 'versionName "0.1.0"')
+      'versionCode((project.findProperty("tropicaliaVersionCode") ?: "10000003").toInteger())')
+patch(app / 'build.gradle', 'versionName getVersionName()', 'versionName "0.1.1"')
 
 for name in ['tauri-android.jar', 'tauri-launcher-support.jar', 'tauri-plugin-dialog.jar', 'tauri-plugin-opener.jar']:
     source = args.support / name
@@ -60,7 +60,9 @@ if horizon_source.is_dir() and horizon_library.is_file():
         <meta-data android:name="android.app.lib_name" android:value="horizon_android" />
     </activity>
     </application>'''
-    patch(app / 'src/main/AndroidManifest.xml', '</application>', horizon_manifest)
+    manifest_path = app / 'src/main/AndroidManifest.xml'
+    if 'dev.horizon.android.HorizonActivity' not in manifest_path.read_text(encoding='utf-8'):
+        patch(manifest_path, '</application>', horizon_manifest)
 else:
     raise RuntimeError('Missing existing Horizon engine: provide the libs directory from the integrated Android module.')
 engine_data = launcher.parent / 'assets/engine-data.zip'
@@ -278,6 +280,7 @@ if not (engine / 'gl-updater/build.gradle.kts').is_file():
 patch(engine / 'settings.gradle', "include ':app_pojavlauncher'\n", "include ':app_pojavlauncher'\ninclude ':gl-updater'\n")
 patch(gradle, "    implementation 'androidx.webkit:webkit:1.14.0'\n",
       "    implementation 'androidx.webkit:webkit:1.14.0'\n    implementation project(':gl-updater')\n")
-patch(manifest, '    </application>',
-      '        <meta-data android:name="pro.gustavolara.apps.APP_ID" android:value="tropicalia-launcher" />\n    </application>')
+if 'pro.gustavolara.apps.APP_ID' not in manifest.read_text(encoding='utf-8'):
+    patch(manifest, '    </application>',
+          '        <meta-data android:name="pro.gustavolara.apps.APP_ID" android:value="tropicalia-launcher" />\n    </application>')
 print(f'Tropicalia overlay prepared at {engine}')
