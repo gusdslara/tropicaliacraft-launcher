@@ -1,6 +1,6 @@
 {
   "name": "tropicalia-launcher",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Launcher de Minecraft do TropicaliaCraft (Tauri v2 + SvelteKit)",
   "type": "module",
   "scripts": {

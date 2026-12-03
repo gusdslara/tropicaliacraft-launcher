@@ -4,6 +4,8 @@ Does not publish an APK or install/uninstall anything on a device.
 """
 import argparse
 import hashlib
+import json
+import re
 import shutil
 import os
 import subprocess
@@ -29,10 +31,21 @@ def patch(path, old, new):
         raise RuntimeError(f'Upstream incompatible: expected patch not found in {path}')
     path.write_text(source.replace(old, new, 1), encoding='utf-8')
 
-# Keep this integrated APK newer than the initial Tauri 0.1.0 package (10000001).
-patch(app / 'build.gradle', 'versionCode getDateSeconds()',
-      'versionCode((project.findProperty("tropicaliaVersionCode") ?: "10000002").toInteger())')
-patch(app / 'build.gradle', 'versionName getVersionName()', 'versionName "0.1.0"')
+# Version of the integrated APK: versionName follows package.json; versionCode must grow with every
+# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004). Works on the upstream build.gradle
+# and on one already patched by an earlier run (any previous version).
+VERSION_NAME = json.loads((launcher / 'package.json').read_text(encoding='utf-8'))['version']
+VERSION_CODE = 10000004
+gradle_path = app / 'build.gradle'
+gradle_source = gradle_path.read_text(encoding='utf-8')
+gradle_source, n_code = re.subn(
+    r'versionCode (?:getDateSeconds\(\)|\(\(project\.findProperty\("tropicaliaVersionCode"\) \?: "\d+"\)\.toInteger\(\)\))',
+    lambda _: f'versionCode((project.findProperty("tropicaliaVersionCode") ?: "{VERSION_CODE}").toInteger())', gradle_source, count=1)
+gradle_source, n_name = re.subn(r'versionName (?:getVersionName\(\)|"[^"]*")', lambda _: f'versionName "{VERSION_NAME}"',
+                                gradle_source, count=1)
+if not (n_code and n_name):
+    raise RuntimeError(f'Upstream incompatible: versionCode/versionName not found in {gradle_path}')
+gradle_path.write_text(gradle_source, encoding='utf-8')
 
 for name in ['tauri-android.jar', 'tauri-launcher-support.jar', 'tauri-plugin-dialog.jar', 'tauri-plugin-opener.jar']:
     source = args.support / name
@@ -60,7 +73,9 @@ if horizon_source.is_dir() and horizon_library.is_file():
         <meta-data android:name="android.app.lib_name" android:value="horizon_android" />
     </activity>
     </application>'''
-    patch(app / 'src/main/AndroidManifest.xml', '</application>', horizon_manifest)
+    manifest_path = app / 'src/main/AndroidManifest.xml'
+    if 'dev.horizon.android.HorizonActivity' not in manifest_path.read_text(encoding='utf-8'):
+        patch(manifest_path, '</application>', horizon_manifest)
 else:
     raise RuntimeError('Missing existing Horizon engine: provide the libs directory from the integrated Android module.')
 engine_data = launcher.parent / 'assets/engine-data.zip'
@@ -278,6 +293,7 @@ if not (engine / 'gl-updater/build.gradle.kts').is_file():
 patch(engine / 'settings.gradle', "include ':app_pojavlauncher'\n", "include ':app_pojavlauncher'\ninclude ':gl-updater'\n")
 patch(gradle, "    implementation 'androidx.webkit:webkit:1.14.0'\n",
       "    implementation 'androidx.webkit:webkit:1.14.0'\n    implementation project(':gl-updater')\n")
-patch(manifest, '    </application>',
-      '        <meta-data android:name="pro.gustavolara.apps.APP_ID" android:value="tropicalia-launcher" />\n    </application>')
+if 'pro.gustavolara.apps.APP_ID' not in manifest.read_text(encoding='utf-8'):
+    patch(manifest, '    </application>',
+          '        <meta-data android:name="pro.gustavolara.apps.APP_ID" android:value="tropicalia-launcher" />\n    </application>')
 print(f'Tropicalia overlay prepared at {engine}')
