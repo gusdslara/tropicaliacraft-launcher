@@ -32,10 +32,10 @@ def patch(path, old, new):
     path.write_text(source.replace(old, new, 1), encoding='utf-8')
 
 # Version of the integrated APK: versionName follows package.json; versionCode must grow with every
-# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004). Works on the upstream build.gradle
+# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004, 0.1.3 = 10000005). Works on the upstream build.gradle
 # and on one already patched by an earlier run (any previous version).
 VERSION_NAME = json.loads((launcher / 'package.json').read_text(encoding='utf-8'))['version']
-VERSION_CODE = 10000004
+VERSION_CODE = 10000005
 gradle_path = app / 'build.gradle'
 gradle_source = gradle_path.read_text(encoding='utf-8')
 gradle_source, n_code = re.subn(
