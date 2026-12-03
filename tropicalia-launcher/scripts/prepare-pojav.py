@@ -39,7 +39,7 @@ VERSION_CODE = 10000004
 gradle_path = app / 'build.gradle'
 gradle_source = gradle_path.read_text(encoding='utf-8')
 gradle_source, n_code = re.subn(
-    r'versionCode (?:getDateSeconds\(\)|\(\(project\.findProperty\("tropicaliaVersionCode"\) \?: "\d+"\)\.toInteger\(\)\))',
+    r'versionCode ?(?:getDateSeconds\(\)|\(\(project\.findProperty\("tropicaliaVersionCode"\) \?: "\d+"\)\.toInteger\(\)\))',
     lambda _: f'versionCode((project.findProperty("tropicaliaVersionCode") ?: "{VERSION_CODE}").toInteger())', gradle_source, count=1)
 gradle_source, n_name = re.subn(r'versionName (?:getVersionName\(\)|"[^"]*")', lambda _: f'versionName "{VERSION_NAME}"',
                                 gradle_source, count=1)
