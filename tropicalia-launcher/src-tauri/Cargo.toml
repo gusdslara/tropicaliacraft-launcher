@@ -1,6 +1,6 @@
 [package]
 name = "tropicalia-launcher"
-version = "0.1.3"
+version = "0.1.4"
 description = "Tropicalia Universal Launcher - Minecraft Java (Vanilla, Fabric, Quilt, Forge, NeoForge) + servidores híbridos"
 authors = ["TropicaliaCraft"]
 edition = "2024"

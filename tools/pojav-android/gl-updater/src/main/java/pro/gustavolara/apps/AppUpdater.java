@@ -577,6 +577,18 @@ public final class AppUpdater {
                 // sem a permissão: segue sem pedir a posse da atualização
             }
         }
+        // Sessões antigas deste app (ex.: app fechou antes do resultado) contam no limite do sistema: descarta.
+        try {
+            for (PackageInstaller.SessionInfo old : pi.getMySessions()) {
+                try {
+                    pi.abandonSession(old.getSessionId());
+                } catch (Exception ignored) {
+                    // já finalizada
+                }
+            }
+        } catch (Exception ignored) {
+            // sem acesso às sessões: segue
+        }
         int id = pi.createSession(params);
         try (PackageInstaller.Session s = pi.openSession(id)) {
             try (InputStream in = new FileInputStream(apk); OutputStream out = s.openWrite("base.apk", 0, apk.length())) {
