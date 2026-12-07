@@ -53,12 +53,17 @@ cp -r "$launcher/build/." "$module/src/main/assets/"
 
 echo "5/5 Gradle (assembleFullTropicalia)"
 (cd "$engine" && ./gradlew :app_pojavlauncher:assembleFullTropicalia \
-  -Pandroid.injected.build.abi=arm64-v8a --console=plain)
+  -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false --console=plain)
 
 apk="$(find "$module/build/outputs/apk/full/tropicalia" "$module/build/intermediates/apk/full/tropicalia" -name '*.apk' 2>/dev/null | head -1 || true)"
 [[ -n "$apk" ]] || { echo "APK not found" >&2; exit 1; }
 mkdir -p "$launcher/artifacts"
 out="$launcher/artifacts/TropicaliaLauncher-$version-android-arm64.apk"
 cp "$apk" "$out"
-"$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$out" | head -3
+bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+"$bt/apksigner" verify --print-certs "$out" | head -3
+# A test-only APK cannot be installed from a browser nor by the updater (INSTALL_FAILED_TEST_ONLY).
+if "$bt/aapt2" dump xmltree --file AndroidManifest.xml "$out" | grep -q testOnly; then
+  echo "APK is android:testOnly; refusing to publish it" >&2; exit 1
+fi
 echo "APK: $out"

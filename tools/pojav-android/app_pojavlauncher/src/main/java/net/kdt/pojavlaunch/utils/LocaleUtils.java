@@ -18,7 +18,18 @@ public class LocaleUtils extends ContextWrapper {
         super(base);
     }
 
+    /** Wraps the localized context; fine for an Activity base, never for the Application (see below). */
     public static ContextWrapper setLocale(Context context) {
+        return new LocaleUtils(localizedContext(context));
+    }
+
+    /**
+     * Applies the locale preference and returns the context itself (or the one from
+     * createConfigurationContext) WITHOUT wrapping it. The Application base context must stay a
+     * ContextImpl: Android casts it when it creates manifest receivers, and a ContextWrapper there makes
+     * every receiver crash (ClassCastException ... cannot be cast to android.app.ContextImpl).
+     */
+    public static Context localizedContext(Context context) {
         if (DEFAULT_PREF == null) {
             DEFAULT_PREF = PreferenceManager.getDefaultSharedPreferences(context);
             // Too early to initialize all prefs here, as this is called by PojavApplication
@@ -45,6 +56,6 @@ public class LocaleUtils extends ContextWrapper {
             }
         }
 
-        return new LocaleUtils(context);
+        return context;
     }
 }

@@ -291,32 +291,39 @@ class App {
 		}
 		this.ready = true;
 
-		// Checagem automática e transparente de atualização ao inicializar e a cada 6 h
+		// Checagem de atualização ao inicializar e a cada 6 h (pergunta antes de instalar)
 		this.checkUpdates(false);
 		setInterval(() => this.checkUpdates(false), 6 * 60 * 60 * 1000);
 	}
 
 	async checkUpdates(forceModal = true) {
-		// Android: o módulo nativo gl-updater baixa e instala sozinho; sem o modal antigo para não haver dois.
+		// Android: o módulo nativo gl-updater pergunta ao abrir e instala por cima; sem o modal antigo para não haver dois.
 		if (isTauri && /android/i.test(navigator.userAgent)) {
-			if (forceModal) toasts.info('No Android o launcher se atualiza sozinho quando sai versão nova.');
+			if (forceModal) toasts.info('No Android o launcher pergunta ao abrir quando sai versão nova.');
 			return;
 		}
-		// Desktop: primeiro o apps.gustavolara.pro (tauri-plugin-updater, assinado), que baixa, instala e
-		// reinicia sem perguntar. Só se ele falhar (fora do ar, sem build para esta plataforma) cai no
-		// manifesto antigo do tropicaliacraft.online com o modal.
+		// Desktop: primeiro o apps.gustavolara.pro (tauri-plugin-updater, assinado). Havendo versão nova, PERGUNTA
+		// (diálogo nativo; "Agora não" adia aquela versão por 24 h, salvo quando o usuário pediu a checagem) e só
+		// então baixa, instala por cima e reinicia. Só se ele falhar (fora do ar, sem build para esta plataforma)
+		// cai no manifesto antigo do tropicaliacraft.online com o modal.
 		if (isTauri) {
 			let failed = false;
-			const updating = await checkAndUpdate((st) => {
-				if (st.state === 'error') failed = true;
-				else if (st.state === 'available') this.selfUpdate = { version: st.version, progress: 0, restarting: false };
-				else if (st.state === 'downloading') this.selfUpdate = { version: st.version, progress: st.progress, restarting: false };
-				else if (st.state === 'restarting') this.selfUpdate = { version: st.version, progress: 100, restarting: true };
-			});
+			let found = false;
+			let declined = false;
+			const updating = await checkAndUpdate(
+				(st) => {
+					if (st.state === 'error') failed = true;
+					else if (st.state === 'available') found = true;
+					else if (st.state === 'declined') declined = true;
+					else if (st.state === 'downloading') this.selfUpdate = { version: st.version, progress: st.progress, restarting: false };
+					else if (st.state === 'restarting') this.selfUpdate = { version: st.version, progress: 100, restarting: true };
+				},
+				{ force: forceModal }
+			);
 			if (updating) return;
 			this.selfUpdate = null;
 			if (!failed) {
-				if (forceModal) toasts.ok('Seu launcher já está na versão mais recente!');
+				if (forceModal && !found && !declined) toasts.ok('Seu launcher já está na versão mais recente!');
 				return;
 			}
 		}
