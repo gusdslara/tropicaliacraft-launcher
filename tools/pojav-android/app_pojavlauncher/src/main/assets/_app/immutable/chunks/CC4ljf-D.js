@@ -1,0 +1,1 @@
+import{Q as e}from"./BwityRLK.js";e(),typeof window<`u`&&((globalThis.__svelte??={}).v??=new Set).add(`5`);

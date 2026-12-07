@@ -1,0 +1,1 @@
+import"../chunks/CC4ljf-D.js";import"../chunks/Dqfj5bZS.js";import{V as e,at as t,ct as n,l as r,st as i}from"../chunks/BwityRLK.js";import{t as a}from"../chunks/CMPxQ5wC.js";import{t as o}from"../chunks/LsWQfXxG.js";function s(s,c){n(c,!1),r();{let n=t(()=>a.url.searchParams.get(`id`));o(s,{get initialId(){return e(n)}})}i()}export{s as component};
