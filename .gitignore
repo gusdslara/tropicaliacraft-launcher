@@ -3,3 +3,7 @@ tools/pojav-android/app_pojavlauncher/src/main/jniLibs/arm64-v8a/libpumpkin.so
 
 # APKs gerados pelos scripts de build (vão para o GitHub Release, não para o Git)
 tropicalia-launcher/artifacts/*.apk
+
+# Dados do motor Horizon (engine-data.zip, ~25 MB; cópia em tropicaliacraft-fe-be/assets). Vão no APK, não no Git.
+assets/engine-data.zip
+tools/pojav-android/app_pojavlauncher/src/main/assets/engine-data.zip

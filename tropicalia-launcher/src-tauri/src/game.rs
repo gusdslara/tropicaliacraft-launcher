@@ -1488,6 +1488,44 @@ fn kill_pid(pid: u32) -> Result<(), String> {
 }
 
 /// Não abre janela de console preta no Windows.
+/// Dados do motor extraídos (horizon-resources.json da versão certa e as tags de blocos).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn horizon_resources_ready_data(dir: &Path) -> bool {
+    std::fs::read(dir.join("horizon-resources.json")).ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v.get("data_version").and_then(Value::as_i64)) == Some(5023)
+        && dir.join("block-tags.json").is_file()
+}
+
+/// Pronto para o Horizon Android: dados + marcadores de download e áudio.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn horizon_resources_ready(dir: &Path) -> bool {
+    horizon_resources_ready_data(dir)
+        && dir.join("android-downloads-v2.json").is_file()
+        && dir.join("audio-complete.json").is_file()
+}
+
+/// O MainActivity copia engine-data.zip dos assets ao abrir o app (cópia atômica). No primeiro
+/// uso a cópia pode ainda estar em andamento: espera até 90 s em vez de seguir sem os dados.
+#[cfg(target_os = "android")]
+async fn wait_engine_data(files_dir: &Path, root_dir: &Path) -> Option<PathBuf> {
+    let candidates = [files_dir.join("engine-data.zip"), root_dir.join("engine-data.zip")];
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    loop {
+        for c in &candidates {
+            if c.is_file() && std::fs::File::open(c).ok().and_then(|f| zip::ZipArchive::new(f).ok()).is_some() {
+                return Some(c.clone());
+            }
+        }
+        // Sem cópia em andamento e sem o arquivo: o APK não traz os dados.
+        let copying = files_dir.join("engine-data.zip.part").exists() || files_dir.join("engine-data.partial").exists();
+        if std::time::Instant::now() > deadline || (!copying && std::time::Instant::now() + std::time::Duration::from_secs(80) > deadline) {
+            return None;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+}
+
 pub async fn launch_horizon_rust(app: &AppHandle, state: &State<'_, AppState>, req: &LaunchRequest) -> Result<(), String> {
     let owner = req.instance_id.clone();
     let game_dir = paths::instance(app, &owner)?;
@@ -1600,63 +1638,36 @@ pub async fn launch_horizon_rust(app: &AppHandle, state: &State<'_, AppState>, r
         let _ = std::fs::write(root_dir.join("android-launch.json"), &cli_bytes);
         let _ = std::fs::write(files_dir.join("android-launch.json"), &cli_bytes);
 
-        // 5. Garantir marcadores oficiais de instalação pronta para bypass direto
-        for d in [&root_dir, &files_dir] {
-            let hz_ver = d.join(".local").join("horizon-client").join("26.3");
-            let _ = std::fs::create_dir_all(&hz_ver);
-
-            let hz_res = hz_ver.join("horizon-resources.json");
-            let is_valid = if let Ok(bytes) = std::fs::read(&hz_res) {
-                if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-                    json.get("data_version").and_then(|v| v.as_i64()) == Some(5023)
-                        && hz_ver.join("block-tags.json").is_file()
-                } else {
-                    false
-                }
-            } else {
-                false
-            };
-
-            if !is_valid {
-                download::emit(
-                    app,
-                    &owner,
-                    "horizon-prepare",
-                    0,
-                    100,
-                    "Preparando motor Horizon Rust pela primeira vez…".to_string(),
-                );
-
-                let mut zip_found = None;
-                for cand in [
-                    files_dir.join("engine-data.zip"),
-                    root_dir.join("engine-data.zip"),
-                    paths::cache(app).unwrap_or_default().join("engine-data.zip"),
-                ] {
-                    if cand.is_file() && cand.metadata().map(|m| m.len() > 1000).unwrap_or(false) {
-                        zip_found = Some(cand);
-                        break;
-                    }
-                }
-
-                if let Some(zip_path) = zip_found {
-                    let _ = extract_zip_archive_with_progress(
-                        app,
-                        &owner,
-                        "horizon-prepare",
-                        &zip_path,
-                        &hz_ver,
-                    );
-                } else if !hz_res.exists() {
-                    let _ = std::fs::write(&hz_res, b"{\"schema\":7,\"data_version\":5023}\n");
-                }
+        // 5. Recursos do motor. O processo :horizon usa files/ como pasta (internal_data_path) e só
+        // considera a instalação pronta com horizon-resources.json + os marcadores abaixo. Nunca gravar
+        // marcadores sem os dados de verdade: o Horizon entraria no jogo sem recursos e fecharia.
+        let hz_ver = files_dir.join(".local").join("horizon-client").join("26.3");
+        if !horizon_resources_ready(&hz_ver) {
+            download::emit(app, &owner, "horizon-prepare", 0, 100,
+                "Preparando motor Horizon Rust pela primeira vez…".to_string());
+            let zip_path = wait_engine_data(&files_dir, &root_dir).await.ok_or_else(|| {
+                "Os dados do motor Rust (engine-data.zip) não estão neste APK. Instale a versão mais recente do TropicaliaLauncher.".to_string()
+            })?;
+            // Um resto de instalação incompleta (ou os marcadores falsos de versões antigas) sai antes.
+            let _ = std::fs::remove_dir_all(&hz_ver);
+            let staging = hz_ver.with_extension("partial");
+            let _ = std::fs::remove_dir_all(&staging);
+            let (app_x, owner_x, staging_x) = (app.clone(), owner.clone(), staging.clone());
+            tokio::task::spawn_blocking(move || {
+                extract_zip_archive_with_progress(&app_x, &owner_x, "horizon-prepare", &zip_path, &staging_x)
+            }).await.map_err(|e| e.to_string())?
+              .map_err(|e| format!("Falha ao preparar o motor Rust: {e}"))?;
+            if !horizon_resources_ready_data(&staging) {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err("Os dados do motor Rust estão incompletos. Reinstale o TropicaliaLauncher.".into());
             }
-
-            let dlv2 = hz_ver.join("android-downloads-v2.json");
-            if !dlv2.exists() { let _ = std::fs::write(&dlv2, b"{\"schema\":2}\n"); }
-            let audio_comp = hz_ver.join("audio-complete.json");
-            if !audio_comp.exists() { let _ = std::fs::write(&audio_comp, b"{}\n"); }
+            std::fs::write(staging.join("android-downloads-v2.json"), b"{\"schema\":2}\n").map_err(|e| e.to_string())?;
+            std::fs::write(staging.join("audio-complete.json"), b"{}\n").map_err(|e| e.to_string())?;
+            std::fs::rename(&staging, &hz_ver).map_err(|e| e.to_string())?;
         }
+        // Versões antigas extraíam uma segunda cópia (≈150 MB) fora de files/, que o Horizon nunca lê.
+        let legacy = root_dir.join(".local").join("horizon-client");
+        if legacy.is_dir() { let _ = std::fs::remove_dir_all(&legacy); }
 
         download::emit(
             app,
@@ -1669,7 +1680,7 @@ pub async fn launch_horizon_rust(app: &AppHandle, state: &State<'_, AppState>, r
 
         // Preserve startup markers so Horizon can recover from Vulkan device loss.
 
-        for marker in ["tropicalia-game-exit.json", "tropicalia-game-status.json", "tropicalia-game-starting.json", "tropicalia-game-kill.json"] {
+        for marker in ["tropicalia-game-exit.json", "tropicalia-game-status.json", "tropicalia-game-starting.json", "tropicalia-game-kill.json", "tropicalia-latestlog.txt"] {
             let _ = std::fs::remove_file(root_dir.join(marker));
         }
         // 6. Gravar trigger tropicalia-horizon-launch.json
@@ -1698,6 +1709,11 @@ pub async fn launch_horizon_rust(app: &AppHandle, state: &State<'_, AppState>, r
                     let code = std::fs::read_to_string(&exit).ok()
                         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
                         .and_then(|v| v["code"].as_i64()).unwrap_or(-1) as i32;
+                    if let Ok(text) = std::fs::read_to_string(root_dir.join("tropicalia-latestlog.txt")) {
+                        for line in text.lines().filter(|l| !l.is_empty()) {
+                            let _ = app2.emit("game://log", GameLog { owner: owner2.clone(), line: line.to_string(), stream: "err" });
+                        }
+                    }
                     st.games.lock().await.remove(&owner2);
                     let _ = app2.emit("game://exit", GameExit { owner: owner2.clone(), code: Some(code) });
                     break;
@@ -2789,5 +2805,43 @@ mod tests {
         let plan = plan_libraries(&m, Path::new("/tmp/libs")).unwrap();
         assert_eq!(plan.classpath.len(), 1, "asm duplicado deve ser removido");
         assert!(plan.classpath[0].to_string_lossy().contains("9.7"));
+    }
+}
+
+#[cfg(test)]
+mod horizon_resources_tests {
+    use super::{horizon_resources_ready, horizon_resources_ready_data};
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tropicalia-hz-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn stub_markers_without_engine_data_are_not_ready() {
+        // What 0.1.4 wrote when engine-data.zip was missing: Horizon then started without data.
+        let dir = temp("stub");
+        std::fs::write(dir.join("horizon-resources.json"), br#"{"schema":7,"data_version":5023}"#).unwrap();
+        std::fs::write(dir.join("android-downloads-v2.json"), br#"{"schema":2}"#).unwrap();
+        std::fs::write(dir.join("audio-complete.json"), b"{}").unwrap();
+        assert!(!horizon_resources_ready(&dir));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn extracted_data_needs_markers_to_be_ready() {
+        let dir = temp("data");
+        std::fs::write(dir.join("horizon-resources.json"), br#"{"schema":7,"data_version":5023}"#).unwrap();
+        std::fs::write(dir.join("block-tags.json"), b"{}").unwrap();
+        assert!(horizon_resources_ready_data(&dir));
+        assert!(!horizon_resources_ready(&dir));
+        std::fs::write(dir.join("android-downloads-v2.json"), br#"{"schema":2}"#).unwrap();
+        std::fs::write(dir.join("audio-complete.json"), b"{}").unwrap();
+        assert!(horizon_resources_ready(&dir));
+        std::fs::write(dir.join("horizon-resources.json"), br#"{"schema":7,"data_version":4000}"#).unwrap();
+        assert!(!horizon_resources_ready(&dir), "data of another Minecraft version");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

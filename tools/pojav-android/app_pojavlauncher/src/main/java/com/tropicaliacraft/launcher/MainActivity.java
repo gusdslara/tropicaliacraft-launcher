@@ -77,6 +77,21 @@ public class MainActivity extends TauriActivity {
                     worker.execute(() -> installRuntime(major));
                 } catch (Exception e) { runtimeRequest.delete(); runtimeReply(null, e.toString()); }
             }
+            // The UI's "Verificar atualizações / Instalar X" button, served by the native gl-updater.
+            File updateRequest = new File(getDataRoot(), "tropicalia-update-request.json");
+            if (updateRequest.isFile()) {
+                try {
+                    String action = new JSONObject(Tools.read(updateRequest)).optString("action", "status");
+                    updateRequest.delete();
+                    if ("install".equals(action)) pro.gustavolara.apps.AppUpdater.checkNow(MainActivity.this);
+                    else new Thread(() -> {
+                        try {
+                            writeJson(new File(getDataRoot(), "tropicalia-update-status.json"),
+                                new JSONObject(pro.gustavolara.apps.AppUpdater.status(MainActivity.this)));
+                        } catch (Exception e) { Log.w("Tropicalia", "Update status failed", e); }
+                    }, "tropicalia-update-status").start();
+                } catch (Exception e) { updateRequest.delete(); Log.w("Tropicalia", "Invalid update request", e); }
+            }
             // The controls editor asks for landscape so it matches the game screen.
             File orientation = new File(getDataRoot(), "tropicalia-orientation.json");
             if (orientation.isFile()) {
@@ -121,7 +136,15 @@ public class MainActivity extends TauriActivity {
                 }
                 if (!alive) {
                     horizonActive = false;
-                    try { writeJson(new File(getDataRoot(), "tropicalia-game-exit.json"), new JSONObject().put("code", 0)); }
+                    // The engine writes its last error here; show it instead of a silent "closed".
+                    File error = new File(getFilesDir(), "android-error.txt");
+                    int code = 0;
+                    if (error.isFile() && error.lastModified() >= horizonStartedAt) {
+                        code = -1;
+                        try { Tools.write(new File(getDataRoot(), "tropicalia-latestlog.txt"), "Horizon: " + Tools.read(error)); }
+                        catch (Exception e) { Log.w("Tropicalia", "Could not copy Horizon error", e); }
+                    }
+                    try { writeJson(new File(getDataRoot(), "tropicalia-game-exit.json"), new JSONObject().put("code", code)); }
                     catch (Exception e) { Log.w("Tropicalia", "Could not report Horizon exit", e); }
                 }
             }
@@ -210,8 +233,20 @@ public class MainActivity extends TauriActivity {
         } catch (Exception e) { Log.w("Tropicalia", "Multicast lock indisponível", e); }
         worker.execute(() -> {
             try {
+                // Atomic: the Rust side waits for a complete zip (a half-copied one broke the first launch).
                 File target = new File(getFilesDir(), "engine-data.zip");
-                if (!target.isFile()) Tools.copyAssetFile(this, "engine-data.zip", getFilesDir().getAbsolutePath(), true);
+                long size = -1;
+                try (android.content.res.AssetFileDescriptor fd = getAssets().openFd("engine-data.zip")) { size = fd.getLength(); }
+                catch (Exception compressed) { /* stored compressed: compare by copying */ }
+                if (!target.isFile() || (size > 0 && target.length() != size)) {
+                    File part = new File(getFilesDir(), "engine-data.zip.part");
+                    try (java.io.InputStream in = getAssets().open("engine-data.zip");
+                         FileOutputStream out = new FileOutputStream(part)) {
+                        byte[] buffer = new byte[1 << 16]; int n;
+                        while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    }
+                    if (!part.renameTo(target)) throw new java.io.IOException("rename engine-data.zip");
+                }
             } catch (Exception e) { Log.w("Tropicalia", "Recursos Horizon indisponíveis", e); }
         });
         try { Tools.write(new File(getDataRoot(), ".native_lib_dir"), getApplicationInfo().nativeLibraryDir); }

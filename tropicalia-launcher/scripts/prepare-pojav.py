@@ -32,10 +32,10 @@ def patch(path, old, new):
     path.write_text(source.replace(old, new, 1), encoding='utf-8')
 
 # Version of the integrated APK: versionName follows package.json; versionCode must grow with every
-# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004, 0.1.3 = 10000005, 0.1.4 = 10000006). Works on the upstream build.gradle
+# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004, 0.1.3 = 10000005, 0.1.4 = 10000006, 0.1.5 = 10000007). Works on the upstream build.gradle
 # and on one already patched by an earlier run (any previous version).
 VERSION_NAME = json.loads((launcher / 'package.json').read_text(encoding='utf-8'))['version']
-VERSION_CODE = 10000006
+VERSION_CODE = 10000007
 gradle_path = app / 'build.gradle'
 gradle_source = gradle_path.read_text(encoding='utf-8')
 gradle_source, n_code = re.subn(
@@ -78,9 +78,21 @@ if horizon_source.is_dir() and horizon_library.is_file():
         patch(manifest_path, '</application>', horizon_manifest)
 else:
     raise RuntimeError('Missing existing Horizon engine: provide the libs directory from the integrated Android module.')
-engine_data = launcher.parent / 'assets/engine-data.zip'
-if engine_data.is_file():
-    shutil.copy2(engine_data, app / 'src/main/assets/engine-data.zip')
+# Horizon's game data (26.3, ~25 MB). Without it the Rust mode opens and closes at once, so a build
+# without it must fail instead of silently shipping (0.1.0-0.1.4 shipped without it).
+engine_candidates = [Path(os.environ['TROPICALIA_ENGINE_DATA'])] if os.environ.get('TROPICALIA_ENGINE_DATA') else []
+engine_candidates += [launcher.parent / 'assets/engine-data.zip',
+                      launcher.parent.parent / 'tropicaliacraft-fe-be/assets/engine-data.zip']
+engine_data = next((c for c in engine_candidates if c.is_file()), None)
+if engine_data is None:
+    raise RuntimeError('Missing engine-data.zip (Horizon game data). Set TROPICALIA_ENGINE_DATA or put it in '
+                       + str(launcher.parent / 'assets/engine-data.zip'))
+import zipfile
+with zipfile.ZipFile(engine_data) as archive:
+    if 'horizon-resources.json' not in archive.namelist() or 'block-tags.json' not in archive.namelist():
+        raise RuntimeError(f'{engine_data} is not Horizon engine data')
+(app / 'src/main/assets').mkdir(parents=True, exist_ok=True)
+shutil.copy2(engine_data, app / 'src/main/assets/engine-data.zip')
 icons = launcher / 'src-tauri/icons/android'
 for resource in icons.rglob('*'):
     if resource.is_file():

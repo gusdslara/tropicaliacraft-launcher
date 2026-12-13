@@ -453,11 +453,18 @@ impl ApplicationHandler for Launcher {
                     .join("horizon-client")
                     .join(horizon_core::VANILLA_VERSION);
                 let _ = std::fs::create_dir_all(&hz_ver);
-                if let Err(e) = horizon_client::resource_install::extract(&engine_zip, &hz_ver) {
-                    log::error!("Tropicalia: Falha ao extrair engine-data.zip: {e}");
+                match horizon_client::resource_install::extract(&engine_zip, &hz_ver) {
+                    // Mark the install complete only when the data really is there; markers
+                    // without data made the game start without resources and close at once.
+                    Ok(()) if horizon_client::resource_install::ready(&self.home) => {
+                        let _ = std::fs::write(hz_ver.join("android-downloads-v2.json"), b"{\"schema\":2}\n");
+                        let _ = std::fs::write(hz_ver.join("audio-complete.json"), b"{}\n");
+                    }
+                    Ok(()) => self.fail("engine-data.zip has no horizon-resources.json"),
+                    Err(e) => self.fail(format!("Could not unpack engine-data.zip: {e}")),
                 }
-                let _ = std::fs::write(hz_ver.join("android-downloads-v2.json"), b"{\"schema\":2}\n");
-                let _ = std::fs::write(hz_ver.join("audio-complete.json"), b"{}\n");
+            } else {
+                self.fail("This APK is missing its engine data (engine-data.zip). Install a complete build.");
             }
         }
 

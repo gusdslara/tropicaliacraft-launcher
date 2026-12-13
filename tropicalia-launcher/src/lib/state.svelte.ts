@@ -140,6 +140,9 @@ class App {
 	#updateDismissedThisSession = false;
 	/** atualização automática do desktop em andamento (apps.gustavolara.pro) */
 	selfUpdate = $state<{ version: string; progress: number; restarting: boolean } | null>(null);
+	/** Android: versão instalada e a nova encontrada pelo gl-updater (o botão de Ajustes vira "Instalar X"). */
+	androidUpdate = $state<{ current: string; available: boolean; versionName?: string; size?: number } | null>(null);
+	androidUpdateBusy = $state(false);
 
 	activeAccount = $derived(
 		this.accounts.find((a) => a.id === this.settings.activeAccountId) ?? this.accounts[0]
@@ -298,8 +301,26 @@ class App {
 
 	async checkUpdates(forceModal = true) {
 		// Android: o módulo nativo gl-updater pergunta ao abrir e instala por cima; sem o modal antigo para não haver dois.
+		// Android: o módulo nativo gl-updater já pergunta ao abrir e notifica em segundo plano. Aqui só se
+		// consulta o estado (para o botão de Ajustes) e, quando o usuário toca, abre o fluxo nativo:
+		// confirmação do download → permissão de instalar → aviso do Play Protect → instalação.
 		if (isTauri && /android/i.test(navigator.userAgent)) {
-			if (forceModal) toasts.info('No Android o launcher pergunta ao abrir quando sai versão nova.');
+			if (this.androidUpdateBusy) return;
+			this.androidUpdateBusy = true;
+			try {
+				if (forceModal && this.androidUpdate?.available) {
+					await call('android_update', { action: 'install' });
+					return;
+				}
+				this.androidUpdate = await call('android_update', { action: 'status' });
+				if (!forceModal) return;
+				if (this.androidUpdate?.available) await call('android_update', { action: 'install' });
+				else toasts.ok('Seu launcher já está na versão mais recente!');
+			} catch (e) {
+				if (forceModal) toasts.err(e);
+			} finally {
+				this.androidUpdateBusy = false;
+			}
 			return;
 		}
 		// Desktop: primeiro o apps.gustavolara.pro (tauri-plugin-updater, assinado). Havendo versão nova, PERGUNTA

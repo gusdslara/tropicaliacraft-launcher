@@ -118,6 +118,7 @@ pub fn run() {
             system::secret_get,
             system::secret_delete,
             updater::apply_launcher_update,
+            updater::android_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

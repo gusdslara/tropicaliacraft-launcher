@@ -43,12 +43,16 @@ echo "3/5 libhorizon_android.so (Horizon, release)"
 (cd "$repo/tools/horizon-android" && rustup target add aarch64-linux-android && cargo build --release --locked --package horizon-android --target aarch64-linux-android)
 
 echo "4/5 Pojav overlay"
-[[ -f "$engine/local.properties" ]] || echo "sdk.dir=$ANDROID_HOME" > "$engine/local.properties"
+# local.properties is per machine (ignored by git); rewrite it when it points to an SDK that is not here.
+sdk_dir="$(sed -n 's/^sdk.dir=//p' "$engine/local.properties" 2>/dev/null || true)"
+[[ -n "$sdk_dir" && -d "$sdk_dir" ]] || echo "sdk.dir=$ANDROID_HOME" > "$engine/local.properties"
 prepare=(--engine "$engine" --support "$TROPICALIA_SUPPORT")
 [[ "${1:-}" == "--skip-pumpkin" ]] && prepare+=(--skip-pumpkin)
 python3 "$launcher/scripts/prepare-pojav.py" "${prepare[@]}"
 mkdir -p "$module/src/main/jniLibs/arm64-v8a"
 cp "$launcher/src-tauri/target/aarch64-linux-android/release/libtropicalia_launcher_lib.so" "$module/src/main/jniLibs/arm64-v8a/"
+# Old hashed bundles would pile up in the APK (and in git) otherwise.
+rm -rf "$module/src/main/assets/_app"
 cp -r "$launcher/build/." "$module/src/main/assets/"
 
 echo "5/5 Gradle (assembleFullTropicalia)"
@@ -66,4 +70,9 @@ bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail 
 if "$bt/aapt2" dump xmltree --file AndroidManifest.xml "$out" | grep -q testOnly; then
   echo "APK is android:testOnly; refusing to publish it" >&2; exit 1
 fi
+# Both game modes need these; refuse an APK that cannot boot them.
+for entry in assets/engine-data.zip lib/arm64-v8a/libhorizon_android.so lib/arm64-v8a/libtropicalia_launcher_lib.so \
+             lib/arm64-v8a/libjava_exec.so lib/arm64-v8a/libpojavexec.so assets/components/jre/version; do
+  unzip -l "$out" "$entry" >/dev/null 2>&1 || { echo "APK is missing $entry; refusing to publish it" >&2; exit 1; }
+done
 echo "APK: $out"
