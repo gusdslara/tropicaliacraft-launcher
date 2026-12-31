@@ -303,7 +303,8 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
             Tools.showError(this, th);
         }
         mDrawerPullButton.setVisibility(mControlLayout.hasMenuButton() ? View.GONE : View.VISIBLE);
-        mControlLayout.toggleControlVisible();
+        // Not a toggle: if the window is attached again, toggling would hide the controls.
+        mControlLayout.setControlVisible(true);
     }
 
     @Override

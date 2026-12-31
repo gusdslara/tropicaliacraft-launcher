@@ -64,6 +64,8 @@ public class ControlData {
     public boolean displayInGame;
     public boolean displayInMenu;
     public String bitmapTag;
+    /** Text shown when the image named by bitmapTag is not available. */
+    public String fallbackName;
     private float width;         //Dp instead of Px now
     private float height;        //Dp instead of Px now
 
@@ -152,6 +154,7 @@ public class ControlData {
                 controlData.passThruEnabled,
                 controlData.bitmapTag
         );
+        this.fallbackName = controlData.fallbackName;
     }
 
     public static ControlData[] getSpecialButtons() {

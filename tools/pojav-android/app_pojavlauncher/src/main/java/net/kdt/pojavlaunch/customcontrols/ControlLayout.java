@@ -702,7 +702,7 @@ public class ControlLayout extends FrameLayout {
 	}
 
 	public LayoutBitmaps getBitmaps() {
-		return mLayout.mLayoutBitmaps;
+		return mLayout == null ? null : mLayout.mLayoutBitmaps;
 	}
 
 	public void updateButtonOpacity() {

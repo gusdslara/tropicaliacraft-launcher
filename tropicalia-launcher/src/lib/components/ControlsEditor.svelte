@@ -1,7 +1,7 @@
 <script lang="ts">
     import { tr } from '$lib/ui-text';
 	import { onDestroy, onMount } from 'svelte';
-	import { Eye, EyeOff, PanelRightClose, PanelRightOpen, RotateCcw, Save, X, Grid3x3 } from 'lucide-svelte';
+	import { Copy, Eye, EyeOff, PanelRightClose, PanelRightOpen, RotateCcw, Save, X, Grid3x3 } from 'lucide-svelte';
 	import PixelButton from './PixelButton.svelte';
 	import Toggle from './Toggle.svelte';
     import Modal from './Modal.svelte';
@@ -15,8 +15,8 @@
 	import { call, isTauri } from '$lib/platform';
 	import { PIXEL_ICONS } from '$lib/data/pixelarticons';
 	import {
-		CONTROL_IDS, CONTROL_LABELS, STYLE_PRESETS, clampPos, clampSize, defaultControls, drawControl, fitControl,
-		landscapeAspect, normalizeControls, type ControlId, type ControlsConfig, type Shape
+		CONTROL_IDS, CONTROL_LABELS, STYLE_PRESETS, MIN_OPACITY, clampPos, clampSize, controlArt, defaultControls, fitControl,
+		landscapeAspect, landscapeHeightDp, normalizeControls, type ButtonArt, type ControlId, type ControlsConfig, type Shape
 	} from '$lib/controls';
 
 	/** `embedded`: rendered as a launcher tab instead of a full-screen dialog. */
@@ -134,6 +134,21 @@
 	}
 	const HANDLE = 22;
 
+	// Redrawing 15 images on each drag step is wasteful: only a change of look renders again.
+	const artCache = new Map<string, HTMLCanvasElement>();
+	function art(id: ControlId, kind: ButtonArt, sizePx: number) {
+		const { x, y, visible, ...look } = draft.items[id];
+		const px = Math.max(1, Math.round(sizePx));
+		const sideDp = clampSize(look.size * draft.scale) * landscapeHeightDp();
+		const key = JSON.stringify([id, kind, px, look, draft.style, draft.keyHints, sideDp]);
+		let image = artCache.get(key);
+		if (!image) {
+			if (artCache.size > 200) artCache.clear();
+			artCache.set(key, (image = controlArt(draft, id, kind, px, sideDp)));
+		}
+		return image;
+	}
+
 	function draw() {
 		if (!canvas || !stage.w) return;
 		const dpr = window.devicePixelRatio || 1;
@@ -155,13 +170,13 @@
 		for (const id of CONTROL_IDS) {
 			const it = draft.items[id];
 			const { x, y, s } = rectOf(id);
-			ctx.globalAlpha = it.visible ? Math.max(0.15, it.opacity) : 0.22;
+			ctx.globalAlpha = it.visible ? 1 : 0.4;
 			if (id === 'move') {
-				drawControl(ctx, draft, 'move', 'frame', x, y, s);
+				ctx.drawImage(art('move', 'frame', s * dpr), x, y, s, s);
 				const k = s * 0.34;
-				drawControl(ctx, draft, 'move', 'knob', x + (s - k) / 2, y + (s - k) / 2, k);
+				ctx.drawImage(art('move', 'knob', k * dpr), x + (s - k) / 2, y + (s - k) / 2, k, k);
 			} else {
-				drawControl(ctx, draft, id, 'normal', x, y, s);
+				ctx.drawImage(art(id, 'normal', s * dpr), x, y, s, s);
 			}
 			ctx.globalAlpha = 1;
 			if (!it.visible) {
@@ -293,6 +308,16 @@
 		}
 	}
 
+	/** A bigger button near an edge moves inwards, in the preview as in the game. */
+	function refit(ids: readonly ControlId[] = CONTROL_IDS) {
+		for (const id of ids) fitControl(draft.items[id], draft.scale, aspect);
+	}
+	async function copyShareId() {
+		try {
+			await navigator.clipboard.writeText(shareId);
+			toasts.ok(tr('ID copiado.'));
+		} catch (e) { toasts.err(e); }
+	}
 	const current = $derived(selected ? draft.items[selected] : null);
 	const usedIcon = (name: string) => current?.icon === name;
 </script>
@@ -312,7 +337,7 @@
         <label for="layout-name">{text('Nome para publicar (público)', 'Name to publish (public)', 'Nombre para publicar (público)')}</label>
         <input id="layout-name" class="tp-input" maxlength="80" bind:value={layoutName} />
         <PixelButton loading={onlineBusy} disabled={!layoutName.trim()} onclick={publish}>{text('Salvar online', 'Save online', 'Guardar en línea')}</PixelButton>
-        {#if shareId}<p role="status">{text('ID para compartilhar:', 'Share ID:', 'ID para compartir:')} <strong class="select-text">{shareId}</strong></p>{/if}
+        {#if shareId}<p role="status">{text('ID para compartilhar:', 'Share ID:', 'ID para compartir:')} <strong class="select-text">{shareId}</strong> <PixelButton size="xs" variant="ghost" icon={Copy} onclick={copyShareId}>{tr("Copiar ID")}</PixelButton></p>{/if}
         <label for="layout-search">{text('Buscar por #ID ou nome', 'Search by #ID or name', 'Buscar por #ID o nombre')}</label>
         <input id="layout-search" class="tp-input" bind:value={query} onkeydown={(e) => e.key === 'Enter' && browse()} />
         <PixelButton loading={onlineBusy} onclick={() => browse()}>{text('Buscar', 'Search', 'Buscar')}</PixelButton>
@@ -388,10 +413,10 @@
 						</div>
 
 						<label class="tp-label mt" for="ctl-size">{tr("Tamanho")} · {Math.round(current.size * 100)}%</label>
-						<input id="ctl-size" class="tp-range" type="range" min="0.045" max="0.45" step="0.005" bind:value={current.size} />
+						<input id="ctl-size" class="tp-range" type="range" min="0.045" max="0.45" step="0.005" bind:value={current.size} oninput={() => selected && refit([selected])} />
 
 						<label class="tp-label mt" for="ctl-op">{tr("Opacidade")} · {Math.round(current.opacity * 100)}%</label>
-						<input id="ctl-op" class="tp-range" type="range" min="0.1" max="1" step="0.05" bind:value={current.opacity} />
+						<input id="ctl-op" class="tp-range" type="range" min={MIN_OPACITY} max="1" step="0.05" bind:value={current.opacity} />
 
 						{#if selected !== 'move'}
 							<span class="tp-label mt">{tr("Ícone")}</span>
@@ -407,25 +432,43 @@
 							</div>
 						{/if}
 
+						{#if selected !== 'move'}
+							<label class="tp-label mt" for="ctl-shape">{tr("Formato")}</label>
+							<select id="ctl-shape" class="tp-select" value={current.shape ?? ''}
+								onchange={(e) => (current.shape = (e.currentTarget.value || undefined) as Shape | undefined)}>
+								<option value="">{tr("Igual aos outros")}</option>
+								{#each SHAPES as sh (sh.id)}<option value={sh.id}>{tr(sh.name)}</option>{/each}
+							</select>
+						{/if}
+
 						<Toggle
-							checked={!!(current.fill || current.iconColor)}
+							checked={!!(current.fill || current.iconColor || current.border)}
 							label={tr("Cores próprias neste botão")}
 							onchange={(on) => {
 								current.fill = on ? draft.style.fill : undefined;
 								current.iconColor = on ? draft.style.icon : undefined;
+								current.border = on ? draft.style.border : undefined;
 							}}
 						/>
-						{#if current.fill || current.iconColor}
+						{#if current.fill || current.iconColor || current.border}
 							<div class="colors">
-								<label>{tr("Fundo")} <input type="color" bind:value={current.fill} /></label>
-								<label>{tr("Ícone")} <input type="color" bind:value={current.iconColor} /></label>
+								<label>{tr("Fundo")} <input type="color" value={current.fill ?? draft.style.fill} oninput={(e) => (current.fill = e.currentTarget.value)} /></label>
+								<label>{tr("Borda")} <input type="color" value={current.border ?? draft.style.border} oninput={(e) => (current.border = e.currentTarget.value)} /></label>
+								{#if selected !== 'move'}
+									<label>{tr("Ícone")} <input type="color" value={current.iconColor ?? draft.style.icon} oninput={(e) => (current.iconColor = e.currentTarget.value)} /></label>
+								{/if}
 							</div>
 						{/if}
 					{:else}
 						<p class="tp-help">{tr("Toque num botão da prévia para editá-lo.")}</p>
 					{/if}
 				{:else}
-					<span class="tp-label">{tr("Predefinições")}</span>
+					<Toggle
+						bind:checked={draft.keyHints}
+						label={tr("Mostrar tecla em cada botão")}
+						help={tr("Etiqueta pequena no canto com a tecla do teclado ou o botão do mouse.")}
+					/>
+					<span class="tp-label mt">{tr("Predefinições")}</span>
 					<div class="presets">
 						{#each STYLE_PRESETS as p (p.id)}
 							<button onclick={() => applyPreset(p.id)} style:--fill={p.style.fill} style:--border={p.style.border} style:--icon={p.style.icon}>
@@ -455,7 +498,7 @@
 					<input id="st-bw" class="tp-range" type="range" min="0" max="5" step="1" bind:value={draft.style.borderWidth} />
 
 					<label class="tp-label mt" for="st-sc">{tr("Escala geral")} · {Math.round(draft.scale * 100)}%</label>
-					<input id="st-sc" class="tp-range" type="range" min="0.6" max="1.6" step="0.05" bind:value={draft.scale} />
+					<input id="st-sc" class="tp-range" type="range" min="0.6" max="1.6" step="0.05" bind:value={draft.scale} oninput={() => refit()} />
 
 					<div class="row mt">
 						<PixelButton size="xs" variant="danger" icon={RotateCcw} onclick={restoreDefaults}>{tr("Restaurar padrão")}</PixelButton>

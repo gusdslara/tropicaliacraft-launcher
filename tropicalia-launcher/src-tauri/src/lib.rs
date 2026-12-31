@@ -11,6 +11,8 @@ mod paths;
 mod server;
 mod servers_dat;
 mod system;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod touch_theme;
 mod tray;
 mod updater;
 

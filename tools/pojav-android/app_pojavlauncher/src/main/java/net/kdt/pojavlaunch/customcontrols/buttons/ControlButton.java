@@ -23,6 +23,7 @@ import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.customcontrols.ControlData;
 import net.kdt.pojavlaunch.customcontrols.ControlLayout;
+import net.kdt.pojavlaunch.customcontrols.LayoutBitmaps;
 import net.kdt.pojavlaunch.customcontrols.handleview.EditControlSideDialog;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 
@@ -101,6 +102,16 @@ public class ControlButton extends TextView implements ControlInterface {
         else setupNormalTint();
 
         setText(properties.name);
+    }
+
+    @Override
+    public void setBackground() {
+        ControlInterface.super.setBackground();
+        if(!mHasBitmap || !Tools.isValidString(mProperties.fallbackName)) return;
+        LayoutBitmaps bitmaps = mControlLayout.getBitmaps();
+        boolean missing = bitmaps == null || bitmaps.getBitmap(mProperties.bitmapTag) == null;
+        // Called from a layout change: only touch the text when it really has to change.
+        if(missing && !mProperties.fallbackName.contentEquals(getText())) setText(mProperties.fallbackName);
     }
 
     @Override

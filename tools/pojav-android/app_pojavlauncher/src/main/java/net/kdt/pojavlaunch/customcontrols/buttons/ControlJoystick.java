@@ -12,6 +12,10 @@ import static net.kdt.pojavlaunch.customcontrols.gamepad.GamepadJoystick.DIRECTI
 import static net.kdt.pojavlaunch.game.platform.Platform.PLATFORM;
 
 import android.annotation.SuppressLint;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.view.KeyEvent;
 import android.view.View;
 
@@ -19,6 +23,7 @@ import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.customcontrols.ControlData;
 import net.kdt.pojavlaunch.customcontrols.ControlJoystickData;
 import net.kdt.pojavlaunch.customcontrols.ControlLayout;
+import net.kdt.pojavlaunch.customcontrols.LayoutBitmaps;
 import net.kdt.pojavlaunch.customcontrols.gamepad.GamepadJoystick;
 import net.kdt.pojavlaunch.customcontrols.handleview.EditControlSideDialog;
 
@@ -36,6 +41,9 @@ public class ControlJoystick extends JoystickView implements ControlInterface {
     private final int[] mDirectionBackward = new int[]{KeyEvent.KEYCODE_S};
     private final int[] mDirectionLeft = new int[]{KeyEvent.KEYCODE_A};
     private ControlJoystickData mControlData;
+    private Bitmap mBadge;
+    private final Rect mBadgeBounds = new Rect();
+    private final Paint mBadgePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private int mLastDirectionInt = GamepadJoystick.DIRECTION_NONE;
     private int mCurrentDirectionInt = GamepadJoystick.DIRECTION_NONE;
     public ControlJoystick(ControlLayout parent, ControlJoystickData data) {
@@ -124,6 +132,18 @@ public class ControlJoystick extends JoystickView implements ControlInterface {
         setBorderColor(getProperties().strokeColor);
         setBackgroundColor(getProperties().bgColor);
         setButtonColor(getProperties().strokeColor);
+        LayoutBitmaps bitmaps = getControlLayoutParent().getBitmaps();
+        mBadge = bitmaps == null || !Tools.isValidString(mControlData.bitmapTag) ? null : bitmaps.getBitmap(mControlData.bitmapTag);
+        invalidate();
+    }
+
+    /** The launcher's key badge ("WASD"), drawn over the whole joystick. */
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if(mBadge == null) return;
+        mBadgeBounds.set(0, 0, getWidth(), getHeight());
+        canvas.drawBitmap(mBadge, null, mBadgeBounds, mBadgePaint);
     }
 
     @Override

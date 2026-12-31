@@ -804,6 +804,11 @@ const messages: Record<string, [string, string]> = {
     "Border width",
     "Grosor del borde"
   ],
+  "Mostrar tecla em cada botão": ["Show the key on each button", "Mostrar la tecla en cada botón"],
+  "Etiqueta pequena no canto com a tecla do teclado ou o botão do mouse.": ["A small corner label with the keyboard key or mouse button.", "Etiqueta pequeña en la esquina con la tecla o el botón del ratón."],
+  "Igual aos outros": ["Same as the others", "Igual que los demás"],
+  "Copiar ID": ["Copy ID", "Copiar ID"],
+  "ID copiado.": ["ID copied.", "ID copiado."],
   "Escala geral": [
     "Overall scale",
     "Escala general"

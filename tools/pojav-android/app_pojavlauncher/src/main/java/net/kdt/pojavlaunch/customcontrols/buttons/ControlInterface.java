@@ -114,9 +114,9 @@ public interface ControlInterface extends View.OnLongClickListener, PlatformGrab
     default void setBackground() {
         Drawable drawable = getControlView().getBackground();
         String bitmapTag = getProperties().bitmapTag;
-        if(Tools.isValidString(bitmapTag)) {
-            LayoutBitmaps storage = getControlLayoutParent().getBitmaps();
-            Bitmap bgBitmap = storage.getBitmap(getProperties().bitmapTag);
+        LayoutBitmaps storage = getControlLayoutParent().getBitmaps();
+        Bitmap bgBitmap = Tools.isValidString(bitmapTag) && storage != null ? storage.getBitmap(bitmapTag) : null;
+        if(bgBitmap != null) {
             if(drawable instanceof BitmapDrawable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 ((BitmapDrawable)drawable).setBitmap(bgBitmap);
             }else {
@@ -128,6 +128,11 @@ public interface ControlInterface extends View.OnLongClickListener, PlatformGrab
             gd.setColor(getProperties().bgColor);
             gd.setStroke((int) Tools.dpToPx(getProperties().strokeWidth * (getControlLayoutParent().getLayoutScale()/100f)), getProperties().strokeColor);
             gd.setCornerRadius(computeCornerRadius(getProperties().cornerRadius));
+            if(Tools.isValidString(bitmapTag)) {
+                // The image is missing: a plain frame, so the button is never invisible.
+                gd.setColor(0x66151D19);
+                gd.setStroke((int) Tools.dpToPx(2), 0xCC4ADE80);
+            }
             drawable = gd;
         }
 

@@ -390,7 +390,18 @@ impl TouchControls {
                 if dynamic && anchor.is_none() && self.editor.is_none() {
                     continue;
                 }
-                if self.settings.mode == Mode::Dpad {
+                if self.settings.mode == Mode::Dpad && !has_art(a, "controls/up") {
+                    let cell = size / 3.0;
+                    for (dx, dy, label, pressed) in [
+                        (1, 0, "W", state.left[1] > 0.2),
+                        (0, 1, "A", state.left[0] < -0.2),
+                        (2, 1, "D", state.left[0] > 0.2),
+                        (1, 2, "S", state.left[1] < -0.2),
+                    ] {
+                        let bounds = [x + cell * dx as f32, y + cell * dy as f32, cell, cell];
+                        text_button(b, a, bounds, label, pressed, color, false);
+                    }
+                } else if self.settings.mode == Mode::Dpad {
                     let cell = size / 3.0;
                     for (dx, dy, name) in [
                         (0, -1, "up"),
@@ -450,11 +461,28 @@ impl TouchControls {
                         size * 0.34,
                     ];
                     let moving = state.left[0].abs() > 0.05 || state.left[1].abs() > 0.05;
-                    if !theme_button(b, a, "joystick_frame", [x, y, size, size], false, color, false) {
-                        sprite(b, a, "ui/joystick_frame", [x, y, size, size], color);
+                    if !theme_button(
+                        b,
+                        a,
+                        "joystick_frame",
+                        [x, y, size, size],
+                        false,
+                        color,
+                        false,
+                    ) {
+                        if has_art(a, "ui/joystick_frame") {
+                            sprite(b, a, "ui/joystick_frame", [x, y, size, size], color);
+                        } else {
+                            let center = [x + size / 2.0, y + size / 2.0];
+                            ring(b, a, center, size / 2.0 - 1.0, color);
+                        }
                     }
                     if !theme_button(b, a, "joystick_knob", knob, moving, color, false) {
-                        sprite(b, a, "ui/joystick_knob", knob, color);
+                        if has_art(a, "ui/joystick_knob") {
+                            sprite(b, a, "ui/joystick_knob", knob, color);
+                        } else {
+                            menu_frame(b, a, knob, color);
+                        }
                     }
                 }
             } else {
@@ -505,6 +533,12 @@ impl TouchControls {
                     _ => continue,
                 };
                 let bounds = [x, y, size, size];
+                // Tropicalia: this APK ships no Bedrock artwork, so without the launcher's theme
+                // the buttons answered touches but were invisible. Always draw something.
+                if !has_art(a, name) {
+                    text_button(b, a, bounds, fallback_label(control), pressed, color, false);
+                    continue;
+                }
                 match control {
                     Control::Chat => region(b, a, "gui", [200.0, 82.0, 18.0, 18.0], bounds, color),
                     Control::Debug => region(b, a, "gui", [236.0, 82.0, 18.0, 18.0], bounds, color),
@@ -964,8 +998,45 @@ fn text_button(
     b.scale_since(start, x + w / 2.0, y + h / 2.0 + offset, scale, scale);
 }
 
+fn has_art(a: &HudAtlas, name: &str) -> bool {
+    a.sprites.contains_key(&format!("gui/bedrock/{name}"))
+}
+/// Names the control by its key when there is no artwork for it.
+fn fallback_label(control: Control) -> &'static str {
+    match control {
+        Control::Move => "WASD",
+        Control::Sprint => "Ctrl",
+        Control::Jump => "Space",
+        Control::Sneak => "Shift",
+        Control::Attack => "Attack",
+        Control::Use => "Use",
+        Control::Chat => "T",
+        Control::Pause => "Esc",
+        Control::Settings => "...",
+        Control::Inventory => "E",
+        Control::Debug => "F3",
+        Control::Perspective => "F5",
+        Control::Offhand => "Swap",
+        Control::Shield => "Shield",
+    }
+}
+
 /// Reuse Chat's complete 18x18 border, including its bottommost pixel row.
 fn menu_frame(b: &mut HudBatch, a: &HudAtlas, [x, y, w, h]: [f32; 4], color: u32) {
+    if !has_art(a, "gui") {
+        let [r, g, blue, alpha] = color.to_le_bytes();
+        let line = (w / 18.0).max(1.0);
+        b.fill(a, x, y, w, h, rgba(r / 8, g / 8, blue / 8, alpha / 2));
+        for edge in [
+            [x, y, w, line],
+            [x, y + h - line, w, line],
+            [x, y + line, line, h - line * 2.0],
+            [x + w - line, y + line, line, h - line * 2.0],
+        ] {
+            b.fill(a, edge[0], edge[1], edge[2], edge[3], color);
+        }
+        return;
+    }
     let border = (w / 18.0 * 2.0).min(h / 2.0);
     let xs = [200.0, 202.0, 216.0, 218.0];
     let ys = [82.0, 84.0, 96.0, 100.0];
@@ -1157,6 +1228,31 @@ fn line(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_visible_control_is_drawn_without_any_artwork() {
+        // The boot atlas has a font and no touch sprite: a first launch whose theme is missing.
+        let atlas = HudAtlas::boot();
+        for mode in Mode::ALL {
+            for control in Control::ALL {
+                let mut touch = TouchControls::default();
+                touch.viewport(1920, 1080);
+                touch.settings.mode = mode;
+                touch.shield_available = true;
+                touch.settings.button_visibility = [2; 14];
+                touch.settings.button_visibility[control as usize] = 1;
+                let mut batch = HudBatch::new([1920, 1080]);
+                touch.draw(&mut batch, &atlas);
+                let shown = batch
+                    .vertices
+                    .iter()
+                    .any(|v| v.color.to_le_bytes()[3] >= 100);
+                assert!(
+                    shown,
+                    "{mode:?}: {control:?} answers touches but is invisible"
+                );
+            }
+        }
+    }
     #[test]
     fn factory_swap_stays_beside_inventory_without_covering_action_buttons() {
         for (w, h) in [(2560, 1600), (2400, 1080), (1080, 2400), (240, 320)] {

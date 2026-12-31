@@ -67,7 +67,11 @@ public class LayoutBitmaps {
                 layoutContent = IOUtils.toString(zipIn, StandardCharsets.UTF_8);
                 continue;
             }
-            layoutBitmaps.mBitmaps.put(entryName, BitmapFactory.decodeStream(zipIn));
+            // Read the entry whole: decoding straight from the zip stream can return null on
+            // short reads, and a null image is a button that works but is invisible.
+            byte[] image = IOUtils.toByteArray(zipIn);
+            Bitmap bitmap = BitmapFactory.decodeByteArray(image, 0, image.length);
+            if(bitmap != null) layoutBitmaps.mBitmaps.put(entryName, bitmap);
             zipIn.closeEntry();
         }
         if(layoutContent == null) throw new ZipException("Incorrect ZIP file structure");

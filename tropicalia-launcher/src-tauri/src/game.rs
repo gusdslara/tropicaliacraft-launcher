@@ -1665,6 +1665,11 @@ pub async fn launch_horizon_rust(app: &AppHandle, state: &State<'_, AppState>, r
             std::fs::write(staging.join("audio-complete.json"), b"{}\n").map_err(|e| e.to_string())?;
             std::fs::rename(&staging, &hz_ver).map_err(|e| e.to_string())?;
         }
+        // Só agora a pasta de recursos é a definitiva: a preparação acima apaga a anterior inteira, com
+        // as imagens dos botões de toque. Sem elas os botões funcionam, mas ninguém os vê.
+        if let Err(e) = crate::touch_theme::install(&root_dir, &hz_ver) {
+            eprintln!("Imagens dos controles de toque não instaladas: {e}");
+        }
         // Versões antigas extraíam uma segunda cópia (≈150 MB) fora de files/, que o Horizon nunca lê.
         let legacy = root_dir.join(".local").join("horizon-client");
         if legacy.is_dir() { let _ = std::fs::remove_dir_all(&legacy); }

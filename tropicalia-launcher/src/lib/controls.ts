@@ -5,6 +5,7 @@
 // engines: Horizon reads `horizon-touch.json` plus its touch theme sprites, Pojav reads a
 // zipped control map whose buttons use those images as backgrounds.
 import { PIXEL_ICONS } from './data/pixelarticons';
+import { detectLanguage } from './i18n';
 
 export const CONTROL_IDS = [
 	'move', 'sprint', 'jump', 'sneak', 'attack', 'use', 'chat', 'pause', 'settings',
@@ -36,6 +37,27 @@ export const CONTROL_LABELS: Record<ControlId, string> = {
 	keyboard: 'Teclado (Java)'
 };
 
+/** The keyboard key (or mouse button) each control stands for, shown as a small badge on it. */
+type KeyHint = { text: string } | { mouse: 'left' | 'right' };
+export function keyHint(id: ControlId): KeyHint | null {
+	switch (id) {
+		case 'move': return { text: 'WASD' };
+		case 'sprint': return { text: 'Ctrl' };
+		case 'jump': return { text: { pt: 'Espaço', en: 'Space', es: 'Espacio' }[detectLanguage()] };
+		case 'sneak': return { text: 'Shift' };
+		case 'attack': return { mouse: 'left' };
+		case 'use':
+		case 'shield': return { mouse: 'right' };
+		case 'chat': return { text: 'T' };
+		case 'pause': return { text: 'Esc' };
+		case 'inventory': return { text: 'E' };
+		case 'debug': return { text: 'F3' };
+		case 'perspective': return { text: 'F5' };
+		case 'offhand': return { text: 'F' };
+		default: return null; // touch-only buttons: no key to teach
+	}
+}
+
 export type Shape = 'pixel' | 'circle' | 'rounded' | 'square';
 
 export interface ControlStyle {
@@ -56,14 +78,19 @@ export interface ControlItem {
 	opacity: number;
 	visible: boolean;
 	icon: string;
+	/** Overrides of the general style, for this button only. */
 	fill?: string;
 	iconColor?: string;
+	border?: string;
+	shape?: Shape;
 }
 
 export interface ControlsConfig {
 	version: 1;
 	style: ControlStyle;
 	scale: number;
+	/** Small badge with the keyboard key, on the top right corner of each button. */
+	keyHints: boolean;
 	items: Record<ControlId, ControlItem>;
 }
 
@@ -85,6 +112,7 @@ export function defaultControls(): ControlsConfig {
 		version: 1,
 		style: { ...STYLE_PRESETS[0].style },
 		scale: 1,
+		keyHints: true,
 		items: {
 			move: item(0.13, 0.76, 0.32, 'move'),
 			sprint: item(0.72, 0.78, 0.105, 'speed-fast'),
@@ -105,6 +133,8 @@ export function defaultControls(): ControlsConfig {
 	};
 }
 
+export const MIN_OPACITY = 0.1;
+
 /** Fills missing fields of a stored layout from the default template. */
 export function normalizeControls(stored: Partial<ControlsConfig> | undefined): ControlsConfig {
 	const base = defaultControls();
@@ -112,9 +142,17 @@ export function normalizeControls(stored: Partial<ControlsConfig> | undefined): 
 	const items = { ...base.items };
 	for (const id of CONTROL_IDS) {
 		items[id] = { ...base.items[id], ...(stored.items?.[id] ?? {}) };
+		// "Hidden" is what `visible` is for: a button that is on is never fully transparent.
+		items[id].opacity = Math.max(MIN_OPACITY, items[id].opacity);
 		fitControl(items[id], stored.scale ?? 1);
 	}
-	return { version: 1, style: { ...base.style, ...(stored.style ?? {}) }, scale: stored.scale ?? 1, items };
+	return {
+		version: 1,
+		style: { ...base.style, ...(stored.style ?? {}) },
+		scale: stored.scale ?? 1,
+		keyHints: stored.keyHints !== false,
+		items
+	};
 }
 
 export const clampSize = (size: number) => Math.min(0.45, Math.max(0.045, size));
@@ -183,10 +221,10 @@ export function drawIcon(ctx: CanvasRenderingContext2D, icon: string, color: str
 	ctx.restore();
 }
 
-export type ButtonArt = 'normal' | 'pressed' | 'frame' | 'knob';
+export type ButtonArt = 'normal' | 'pressed' | 'frame' | 'knob' | 'badge';
 
-/** Draws one control into `ctx` at (x, y) with side `s` pixels. */
-export function drawControl(
+/** Draws one control into `ctx` at (x, y) with side `s` pixels, without opacity or badge. */
+function drawControl(
 	ctx: CanvasRenderingContext2D,
 	cfg: ControlsConfig,
 	id: ControlId,
@@ -199,6 +237,7 @@ export function drawControl(
 	const it = cfg.items[id];
 	const fill = it.fill || st.fill;
 	const iconColor = it.iconColor || st.icon;
+	const borderColor = it.border || st.border;
 	const border = Math.max(0, st.borderWidth) * Math.max(1, s / 64);
 	const inset = border / 2;
 	if (art === 'frame') {
@@ -207,26 +246,88 @@ export function drawControl(
 		ctx.arc(x + s / 2, y + s / 2, s / 2 - inset, 0, Math.PI * 2);
 		ctx.fillStyle = rgba(fill, st.fillOpacity * 0.55);
 		ctx.fill();
-		if (border > 0) { ctx.lineWidth = border; ctx.strokeStyle = st.border; ctx.stroke(); }
+		if (border > 0) { ctx.lineWidth = border; ctx.strokeStyle = borderColor; ctx.stroke(); }
 		return;
 	}
 	const pressed = art === 'pressed';
-	shapePath(ctx, art === 'knob' ? 'circle' : st.shape, x + inset, y + inset, s - border);
+	shapePath(ctx, art === 'knob' ? 'circle' : it.shape || st.shape, x + inset, y + inset, s - border);
 	ctx.fillStyle = pressed ? rgba(st.pressed, Math.max(0.6, st.fillOpacity)) : rgba(fill, art === 'knob' ? Math.max(0.6, st.fillOpacity) : st.fillOpacity);
 	ctx.fill();
-	if (border > 0) { ctx.lineWidth = border; ctx.strokeStyle = st.border; ctx.stroke(); }
+	if (border > 0) { ctx.lineWidth = border; ctx.strokeStyle = borderColor; ctx.stroke(); }
 	if (art !== 'knob') drawIcon(ctx, it.icon, iconColor, x + s / 2, y + s / 2, s * 0.6);
+}
+
+/** Height of the badge as a fraction of the button: about 11 dp, whatever the button size. */
+export const keyHintHeight = (sideDp: number) => Math.min(0.34, Math.max(0.09, 11 / Math.max(1, sideDp)));
+
+function drawKeyHint(ctx: CanvasRenderingContext2D, cfg: ControlsConfig, id: ControlId, s: number, sideDp: number) {
+	const hint = keyHint(id);
+	if (!hint || !cfg.keyHints) return;
+	const h = keyHintHeight(sideDp) * s;
+	ctx.save();
+	// Stays readable on faint buttons: it is there to be read, not only felt.
+	ctx.globalAlpha = Math.max(0.85, cfg.items[id].opacity);
+	ctx.font = `700 ${h * 0.72}px ui-sans-serif, system-ui, Roboto, sans-serif`;
+	const textWidth = 'text' in hint ? ctx.measureText(hint.text).width : 0;
+	const w = Math.min(s, Math.max(h, textWidth + h * 0.5));
+	const x = s - w;
+	ctx.beginPath();
+	ctx.roundRect(x, 0, w, h, h * 0.25);
+	ctx.fillStyle = 'rgba(8,12,10,0.88)';
+	ctx.fill();
+	ctx.fillStyle = '#ffffff';
+	if ('text' in hint) {
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(hint.text, x + w / 2, h * 0.54, w - h * 0.2);
+	} else {
+		// A mouse with the button to press filled in.
+		const mw = h * 0.52, mh = h * 0.76, mx = x + (w - mw) / 2, my = (h - mh) / 2;
+		const body = () => { ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, mw * 0.45); };
+		ctx.save();
+		body(); ctx.clip();
+		ctx.fillRect(hint.mouse === 'left' ? mx : mx + mw / 2, my, mw / 2, mh * 0.48);
+		ctx.restore();
+		ctx.lineWidth = Math.max(1, h * 0.07);
+		ctx.strokeStyle = '#ffffff';
+		body(); ctx.stroke();
+	}
+	ctx.restore();
 }
 
 const ART_SIZE = 144;
 
-async function renderPng(cfg: ControlsConfig, id: ControlId, art: ButtonArt): Promise<number[]> {
-	const canvas = document.createElement('canvas');
-	canvas.width = ART_SIZE;
-	canvas.height = ART_SIZE;
-	const ctx = canvas.getContext('2d')!;
-	ctx.imageSmoothingEnabled = false;
-	drawControl(ctx, cfg, id, art, 0, 0, ART_SIZE);
+/**
+ * The finished image of a control, `px` pixels wide: button, opacity and key badge. The engines
+ * and the editor preview all draw exactly this, so what is edited is what appears in the game.
+ */
+export function controlArt(cfg: ControlsConfig, id: ControlId, art: ButtonArt, px: number, sideDp: number): HTMLCanvasElement {
+	const make = (size: number) => {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = size;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) throw new Error('Falha ao gerar imagem do botão');
+		return { canvas, ctx };
+	};
+	const out = make(px);
+	if (art !== 'badge') {
+		const master = make(ART_SIZE * Math.max(1, Math.ceil(px / ART_SIZE)));
+		master.ctx.imageSmoothingEnabled = false;
+		drawControl(master.ctx, cfg, id, art, 0, 0, master.canvas.width);
+		out.ctx.imageSmoothingQuality = 'high';
+		out.ctx.globalAlpha = cfg.items[id].opacity;
+		out.ctx.drawImage(master.canvas, 0, 0, px, px);
+		out.ctx.globalAlpha = 1;
+	}
+	if (art !== 'knob') drawKeyHint(out.ctx, cfg, id, px, sideDp);
+	return out.canvas;
+}
+
+async function renderPng(cfg: ControlsConfig, id: ControlId, art: ButtonArt, heightDp: number): Promise<number[]> {
+	const sideDp = clampSize(cfg.items[id].size * cfg.scale) * heightDp;
+	const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+	const px = Math.round(Math.min(288, Math.max(48, sideDp * dpr)));
+	const canvas = controlArt(cfg, id, art, px, sideDp);
 	const blob = await new Promise<Blob>((resolve, reject) =>
 		canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Falha ao gerar imagem do botão'))), 'image/png')
 	);
@@ -242,14 +343,16 @@ const HORIZON_THEME: Partial<Record<ControlId, string>> = {
 	perspective: 'perspective', offhand: 'offhand', shield: 'shield'
 };
 
-function horizonTouch(cfg: ControlsConfig) {
+export function horizonTouch(cfg: ControlsConfig) {
 	const placements = HORIZON_ORDER.map((id) => {
 		const it = cfg.items[id];
-		return { center: [clampPos(it.x), clampPos(it.y)], size: clampSize(it.size * cfg.scale), opacity: it.opacity };
+		return { center: [clampPos(it.x), clampPos(it.y)], size: clampSize(it.size * cfg.scale), opacity: 1 }; // opacity is in the image
 	});
 	return {
 		layouts: [placements, placements, placements],
-		button_visibility: HORIZON_ORDER.map((id) => (cfg.items[id].visible ? 0 : 2)),
+		// 0 = the engine decides, 1 = always, 2 = never. The engine drops the shield button when the
+		// use button is on screen; the editor shows both, so the player's choice wins.
+		button_visibility: HORIZON_ORDER.map((id) => (!cfg.items[id].visible ? 2 : id === 'shield' ? 1 : 0)),
 		sprint_button: cfg.items.sprint.visible,
 		offhand_button: cfg.items.offhand.visible,
 		shield_button: cfg.items.shield.visible
@@ -276,8 +379,13 @@ const POJAV_BUTTONS: Partial<Record<ControlId, { keys: number[]; toggle?: boolea
 	keyboard: { keys: [SPECIAL.keyboard], menu: true }
 };
 
+const FALLBACK_NAMES: Partial<Record<ControlId, string>> = {
+	sprint: 'Ctrl', jump: 'Space', sneak: 'Shift', attack: 'LMB', use: 'RMB', chat: 'T', pause: 'Esc',
+	settings: 'Menu', inventory: 'E', debug: 'F3', perspective: 'F5', offhand: 'F', shield: 'RMB', keyboard: 'Abc'
+};
+
 /** Pojav control map (format version 9). `heightDp` is the landscape screen height. */
-function pojavLayout(cfg: ControlsConfig, heightDp: number) {
+export function pojavLayout(cfg: ControlsConfig, heightDp: number) {
 	const base = (id: ControlId) => {
 		const it = cfg.items[id];
 		const side = Math.round(clampSize(it.size * cfg.scale) * heightDp);
@@ -287,7 +395,7 @@ function pojavLayout(cfg: ControlsConfig, heightDp: number) {
 			dynamicY: `\${screen_height} * ${clampPos(it.y).toFixed(4)} - \${height} / 2`,
 			width: side,
 			height: side,
-			opacity: it.opacity,
+			opacity: 1, // already in the image and in the joystick colours
 			isToggle: false,
 			passThruEnabled: false,
 			isSwipeable: false,
@@ -305,15 +413,18 @@ function pojavLayout(cfg: ControlsConfig, heightDp: number) {
 			isToggle: !!b!.toggle,
 			displayInGame: true,
 			displayInMenu: !!b!.menu,
-			bitmapTag: `${id}.png`
+			bitmapTag: `${id}.png`,
+			// Shown by the engine only if the image cannot be decoded.
+			fallbackName: FALLBACK_NAMES[id as ControlId] ?? ''
 		}));
 	const st = cfg.style;
 	const joysticks = cfg.items.move.visible
 		? [{
 			...base('move'),
 			keycodes: [0, 0, 0, 0],
-			bgColor: argb(cfg.items.move.fill || st.fill, st.fillOpacity * 0.55),
-			strokeColor: argb(st.border),
+			bgColor: argb(cfg.items.move.fill || st.fill, st.fillOpacity * 0.55 * cfg.items.move.opacity),
+			strokeColor: argb(cfg.items.move.border || st.border, cfg.items.move.opacity),
+			bitmapTag: 'move_badge.png',
 			strokeWidth: Math.max(0, st.borderWidth),
 			cornerRadius: 100,
 			displayInGame: true,
@@ -337,16 +448,17 @@ export async function buildControlsBundle(cfg: ControlsConfig, heightDp: number)
 	const pojavImages: { name: string; png: number[] }[] = [];
 	for (const id of CONTROL_IDS) {
 		if (id === 'move') continue;
-		const normal = await renderPng(cfg, id, 'normal');
+		const normal = await renderPng(cfg, id, 'normal', heightDp);
 		pojavImages.push({ name: `${id}.png`, png: normal });
 		const theme = HORIZON_THEME[id];
 		if (theme) {
 			horizonImages.push({ name: `${theme}_normal.png`, png: normal });
-			horizonImages.push({ name: `${theme}_pressed.png`, png: await renderPng(cfg, id, 'pressed') });
+			horizonImages.push({ name: `${theme}_pressed.png`, png: await renderPng(cfg, id, 'pressed', heightDp) });
 		}
 	}
-	horizonImages.push({ name: 'joystick_frame_normal.png', png: await renderPng(cfg, 'move', 'frame') });
-	horizonImages.push({ name: 'joystick_knob_normal.png', png: await renderPng(cfg, 'move', 'knob') });
+	horizonImages.push({ name: 'joystick_frame_normal.png', png: await renderPng(cfg, 'move', 'frame', heightDp) });
+	horizonImages.push({ name: 'joystick_knob_normal.png', png: await renderPng(cfg, 'move', 'knob', heightDp) });
+	pojavImages.push({ name: 'move_badge.png', png: await renderPng(cfg, 'move', 'badge', heightDp) });
 	return {
 		horizon: horizonTouch(cfg),
 		pojav: pojavLayout(cfg, heightDp),

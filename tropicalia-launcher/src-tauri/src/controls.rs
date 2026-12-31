@@ -82,15 +82,11 @@ pub async fn controls_apply(app: AppHandle, bundle: Bundle) -> Result<(), String
             safe_image_name(&image.name)?;
         }
 
-        // Horizon: theme sprites under the prepared resources of each home it may use.
-        for base in [&root, &files] {
-            let theme = base
-                .join(".local/horizon-client/26.3/assets/minecraft/textures/gui/horizon/touch");
-            std::fs::create_dir_all(&theme).map_err(|e| e.to_string())?;
-            for image in &bundle.images.horizon {
-                std::fs::write(theme.join(&image.name), &image.png).map_err(|e| e.to_string())?;
-            }
-        }
+        // Horizon: theme sprites. On the first launch its resources do not exist yet, so they are
+        // kept apart and installed again once the resources are ready (see game.rs).
+        crate::touch_theme::save(&root, bundle.images.horizon.iter().map(|i| (i.name.as_str(), i.png.as_slice())))
+            .map_err(|e| e.to_string())?;
+        crate::touch_theme::install(&root, &files.join(".local/horizon-client/26.3")).map_err(|e| e.to_string())?;
 
         // Horizon: merge the placements into every touch settings file it reads.
         let mut homes = vec![root.clone(), files.clone()];
