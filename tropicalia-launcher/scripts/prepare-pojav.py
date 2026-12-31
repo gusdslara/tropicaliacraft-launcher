@@ -32,10 +32,10 @@ def patch(path, old, new):
     path.write_text(source.replace(old, new, 1), encoding='utf-8')
 
 # Version of the integrated APK: versionName follows package.json; versionCode must grow with every
-# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004, 0.1.3 = 10000005, 0.1.4 = 10000006, 0.1.5 = 10000007). Works on the upstream build.gradle
+# published APK (0.1.0 = 10000002, 0.1.1 = 10000003, 0.1.2 = 10000004, 0.1.3 = 10000005, 0.1.4 = 10000006, 0.1.5 = 10000007, 0.1.6 = 10000008). Works on the upstream build.gradle
 # and on one already patched by an earlier run (any previous version).
 VERSION_NAME = json.loads((launcher / 'package.json').read_text(encoding='utf-8'))['version']
-VERSION_CODE = 10000007
+VERSION_CODE = 10000008
 gradle_path = app / 'build.gradle'
 gradle_source = gradle_path.read_text(encoding='utf-8')
 gradle_source, n_code = re.subn(
@@ -164,6 +164,9 @@ patch(runner, '''                if (LifecycleAwareAlertDialog.haltOnDialog(acti
                         LauncherPreferences.PREF_RAM_ALLOCATION, showAddressMemoryWarning);''')
 java_runner = java / 'net/kdt/pojavlaunch/utils/jre/JavaRunner.java'
 patch(java_runner, '"-Xms"+LauncherPreferences.PREF_RAM_ALLOCATION+"M"', '"-Xms"+LauncherPreferences.DEFAULT_PREF.getInt("tropicaliaMemoryMin", 512)+"M"')
+# Minecraft 26.x ships a desktop (glibc) shaderc that LWJGL would extract on x86_64; always use the APK's.
+patch(java_runner, '"-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared",',
+      '"-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared",\n                "-Dorg.lwjgl.shaderc.libname=" + new File(NATIVE_LIB_DIR, "libshaderc.so").getAbsolutePath(),')
 
 manifest = app / 'src/main/AndroidManifest.xml'
 patch(manifest, 'android:name="net.kdt.pojavlaunch.TestStorageActivity"', 'android:name="com.tropicaliacraft.launcher.MainActivity"')

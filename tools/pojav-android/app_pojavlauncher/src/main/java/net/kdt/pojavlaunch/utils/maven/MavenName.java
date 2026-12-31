@@ -57,6 +57,16 @@ public class MavenName {
         return new MavenName(provider, module, null, extra);
     }
 
+    /**
+     * Since 26.4 Mojang republishes some libraries with a "-mojang" suffix (lwjgl 3.4.3-mojang,
+     * jna 5.19.1-mojang). The Android builds only exist under the original version.
+     * @return the name with the original version, or this if there is no such suffix
+     */
+    public MavenName withoutMojangSuffix() {
+        if(version == null || !version.endsWith("-mojang")) return this;
+        return new MavenName(provider, module, version.substring(0, version.length() - "-mojang".length()), extra);
+    }
+
     public boolean isAnyVersion() {
         return version == null;
     }

@@ -354,7 +354,7 @@ public class MoJsonDownloader extends Downloader {
      * @throws IOException in case if download scheduling fails.
      */
     private void scheduleAarDownload(String baseRepository, DependentLibrary dependentLibrary) throws PresentableException {
-        String path = dependentLibrary.name.toPath(null, ".aar");
+        String path = dependentLibrary.name.withoutMojangSuffix().toPath(null, ".aar");
         String downloadUrl = baseRepository + path;
         File targetPath = new File(Tools.DIR_HOME_LIBRARY, path);
         mDeclaredNatives.add(new NativeLibraryExtractable(targetPath, null));

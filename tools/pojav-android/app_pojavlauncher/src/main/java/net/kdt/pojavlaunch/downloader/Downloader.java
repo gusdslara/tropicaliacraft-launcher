@@ -15,6 +15,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,8 +45,22 @@ public class Downloader {
     }
 
     protected void runDownloads(ArrayList<? extends TaskMetadata> downloads) throws IOException, InterruptedException {
+        downloads = uniqueByPath(downloads);
         insertMetadata(downloads);
         performDownloads(downloads);
+    }
+
+    /**
+     * The asset index lists the same object under several names (e.g. orb.ogg and successful_hit.ogg
+     * in 1.21.1). Two threads downloading it at once append to the same file, the hash check fails and
+     * the game never starts, so each destination is downloaded only once.
+     */
+    static <T extends TaskMetadata> ArrayList<T> uniqueByPath(ArrayList<T> downloads) {
+        LinkedHashMap<File, T> unique = new LinkedHashMap<>(downloads.size() * 2);
+        for(T element : downloads) {
+            if(!unique.containsKey(element.path)) unique.put(element.path, element);
+        }
+        return new ArrayList<>(unique.values());
     }
 
     private void performDownloads(ArrayList<? extends TaskMetadata> metadata) throws IOException, InterruptedException {

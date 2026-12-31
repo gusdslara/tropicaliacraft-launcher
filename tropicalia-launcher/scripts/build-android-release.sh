@@ -72,7 +72,10 @@ if "$bt/aapt2" dump xmltree --file AndroidManifest.xml "$out" | grep -q testOnly
 fi
 # Both game modes need these; refuse an APK that cannot boot them.
 for entry in assets/engine-data.zip lib/arm64-v8a/libhorizon_android.so lib/arm64-v8a/libtropicalia_launcher_lib.so \
-             lib/arm64-v8a/libjava_exec.so lib/arm64-v8a/libpojavexec.so assets/components/jre/version; do
+             lib/arm64-v8a/libjava_exec.so lib/arm64-v8a/libpojavexec.so assets/components/jre/version \
+             lib/arm64-v8a/libgl4es_114.so lib/arm64-v8a/libfreetype.so lib/arm64-v8a/libjnidispatch.so \
+             lib/arm64-v8a/libunpack200.so lib/arm64-v8a/libmobileglues.so lib/arm64-v8a/libtropicalia_vulkan.so \
+             lib/arm64-v8a/libglfw.so lib/arm64-v8a/libSDL3.so lib/arm64-v8a/libopenal.so; do
   unzip -l "$out" "$entry" >/dev/null 2>&1 || { echo "APK is missing $entry; refusing to publish it" >&2; exit 1; }
 done
 echo "APK: $out"

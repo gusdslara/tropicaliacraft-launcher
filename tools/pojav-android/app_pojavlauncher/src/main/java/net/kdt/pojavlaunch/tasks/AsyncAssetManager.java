@@ -42,7 +42,10 @@ public class AsyncAssetManager {
         String exactJREName = MultiRTUtils.getExactJreName(8);
         if(current_rt_version == null && exactJREName != null && !exactJREName.equals("Internal")/*this clause is for when the internal runtime is goofed*/) return;
         if(rt_version == null) return;
-        if(rt_version.equals(current_rt_version)) return;
+        // Launcher 0.1.0-0.1.5 shipped without libunpack200.so and left this runtime without its jars
+        // (rt.jar is still rt.jar.pack), so Java 8 versions crashed. Install it again in that case.
+        boolean neverUnpacked = new File(Tools.MULTIRT_HOME, "Internal/lib/rt.jar.pack").isFile();
+        if(rt_version.equals(current_rt_version) && !neverUnpacked) return;
 
         // Install the runtime in an async manner, hope for the best
         String finalRt_version = rt_version;

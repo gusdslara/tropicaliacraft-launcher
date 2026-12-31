@@ -110,8 +110,8 @@ android {
         applicationId "com.tropicaliacraft.launcher"
         minSdkVersion 24
         targetSdkVersion 36
-        versionCode((project.findProperty("tropicaliaVersionCode") ?: "10000007").toInteger())
-        versionName "0.1.5"
+        versionCode((project.findProperty("tropicaliaVersionCode") ?: "10000008").toInteger())
+        versionName "0.1.6"
         multiDexEnabled false //important
         resValue 'string', 'curseforge_api_key', getCFApiKey()
         resValue 'string', 'group_id', 'net.kdt'
@@ -190,6 +190,10 @@ android {
     }
 
     ndkVersion "29.0.14206865"
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
 
     externalNativeBuild {
         cmake {
@@ -414,6 +418,7 @@ dependencies {
 
 // Tropicalia runtime dependencies
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.webkit:webkit:1.14.0'
     implementation project(':gl-updater')
     implementation 'com.fasterxml.jackson.core:jackson-core:2.15.3'

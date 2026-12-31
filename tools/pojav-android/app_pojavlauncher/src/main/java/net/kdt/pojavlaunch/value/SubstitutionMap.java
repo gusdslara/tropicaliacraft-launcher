@@ -16,7 +16,8 @@ public class SubstitutionMap {
             case "org.lwjgl":
             case "org.lwjgl.lwjgl":
             case "net.java.jinput":
-                return libraries.get(mavenName);
+                LibrarySubstitution substitution = libraries.get(mavenName);
+                return substitution != null ? substitution : libraries.get(mavenName.withoutMojangSuffix());
             default:
                 return null;
         }
