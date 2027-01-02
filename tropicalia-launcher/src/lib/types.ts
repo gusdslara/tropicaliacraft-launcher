@@ -244,26 +244,3 @@ export interface ProgressEvent {
 	message: string;
 }
 
-export interface PatchNotes {
-	novidades: string[];
-	correcoes: string[];
-}
-
-export interface PlatformAsset {
-	url: string;
-	type: 'zip' | 'binary' | 'apk';
-	binary?: string;
-	sha1?: string;
-	size?: number;
-}
-
-export interface LauncherUpdateManifest {
-	version: string;
-	name: string;
-	releaseDate: string;
-	minVersion?: string;
-	highlights?: string;
-	patchNotes: PatchNotes;
-	platforms: Record<string, PlatformAsset>;
-}
-

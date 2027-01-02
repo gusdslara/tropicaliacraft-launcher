@@ -41,8 +41,6 @@
         { "url": "https://mohistmc.com/*" },
         { "url": "https://api.github.com/*" },
         { "url": "https://api.mcsrvstat.us/*" },
-        { "url": "https://tropicaliacraft.online/*" },
-        { "url": "https://*.tropicaliacraft.online/*" },
         { "url": "http://localhost:*/*" }
       ]
     }

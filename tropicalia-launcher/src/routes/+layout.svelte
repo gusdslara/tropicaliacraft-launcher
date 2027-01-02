@@ -4,7 +4,6 @@
 	import { app } from '$lib/state.svelte';
 	import { detectLanguage, i18n } from '$lib/i18n';
 	import AccountsModal from '$lib/components/AccountsModal.svelte';
-	import UpdateModal from '$lib/components/UpdateModal.svelte';
 	import SelfUpdateNotice from '$lib/components/SelfUpdateNotice.svelte';
 	import LaunchPresentation from '$lib/components/LaunchPresentation.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
@@ -96,7 +95,6 @@
 {#if app.launchPresentation}<LaunchPresentation task={app.tasks[app.launchPresentation]} />{/if}
 
 <AccountsModal />
-<UpdateModal />
 <SelfUpdateNotice />
 <Toasts />
 

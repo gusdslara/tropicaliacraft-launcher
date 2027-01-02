@@ -38,7 +38,7 @@ for up_path in ['public/downloads/updates.json', 'docs/downloads/updates.json']:
     with open(up_path, 'r', encoding='utf-8') as f:
         up = json.load(f)
     if 'android-arm64' in up['platforms']:
-        up['platforms']['android-arm64']['url'] = 'https://tropicaliacraft.online/downloads/android/TropicaliaLauncher.apk'
+        up['platforms']['android-arm64']['url'] = 'https://tropicaliacraft.gustavolara.pro/downloads/android/TropicaliaLauncher.apk'
         up['platforms']['android-arm64']['binary'] = 'TropicaliaLauncher.apk'
     with open(up_path, 'w', encoding='utf-8') as f:
         json.dump(up, f, indent=2, ensure_ascii=False)

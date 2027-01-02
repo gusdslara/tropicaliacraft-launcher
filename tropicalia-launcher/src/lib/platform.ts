@@ -4,7 +4,7 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export const USER_AGENT = 'TropicaliaLauncher/0.1.0 (+https://tropicaliacraft.online)';
+export const USER_AGENT = 'TropicaliaLauncher/0.1.8 (+https://tropicalia.gustavolara.pro)';
 
 /** fetch sem CORS (via Rust) dentro do app; fetch normal no navegador. */
 export async function http(url: string, init: RequestInit = {}): Promise<Response> {

@@ -3,8 +3,8 @@
 // SkinsRestorer em todos os servidores da rede.
 import { http, kv, secrets } from '$lib/platform';
 
-const SITE_CONFIG = 'https://tropicaliacraft.online/admin.config.json';
-const DEFAULT_PANEL = 'https://tropicaliacraft.gustavolara.pro';
+// Endereço fixo de propósito: é para cá que vai a senha, então ele não vem de configuração remota.
+const PANEL = 'https://tropicaliacraft.gustavolara.pro';
 const TOKEN_KEY = 'tropicalia.token';
 const PROFILE_KEY = 'tropicalia.profile';
 
@@ -20,23 +20,6 @@ interface ApiPlayer {
 	email?: string;
 	verified?: boolean;
 	verifyCode?: string;
-}
-
-let panel: Promise<string> | undefined;
-function panelUrl(): Promise<string> {
-	panel ??= (async () => {
-		try {
-			const r = await http(SITE_CONFIG, { cache: 'no-cache', signal: AbortSignal.timeout(8000) });
-			if (r.ok) {
-				const url = ((await r.json()) as { panelUrl?: string }).panelUrl;
-				if (url) return url.replace(/\/+$/, '');
-			}
-		} catch {
-			/* sem internet ou site fora: usa o padrão */
-		}
-		return DEFAULT_PANEL;
-	})();
-	return panel;
 }
 
 class TropicaliaAccount {
@@ -64,7 +47,7 @@ class TropicaliaAccount {
 		if (auth && this.token) headers.Authorization = `Bearer ${this.token}`;
 		let r: Response;
 		try {
-			r = await http((await panelUrl()) + path, {
+			r = await http(PANEL + path, {
 				method,
 				headers,
 				body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -128,4 +111,4 @@ class TropicaliaAccount {
 
 export const tropicaliaAccount = new TropicaliaAccount();
 /** O cadastro fica no site (aba Conta do Skin Studio). */
-export const REGISTER_URL = 'https://tropicaliacraft.online/skin-studio';
+export const REGISTER_URL = 'https://tropicaliacraft.gustavolara.pro/skin-studio';

@@ -12,9 +12,10 @@ mock.module('$lib/platform', () => ({
     call: async (command: string) => command === 'system_info' ? {os: 'windows', totalMemoryMb: 8192} : []
 }));
 mock.module('$lib/services/microsoft-auth', () => ({DEFAULT_MS_CLIENT_ID: 'test'}));
-mock.module('$lib/services/updates', () => ({checkForLauncherUpdates: async () => ({hasUpdate: false})}));
-mock.module('$lib/services/server-engines', () => ({DEFAULT_PROPERTIES: {}, engine: () => ({}), resolveJar: async () => ({})}));
+mock.module('$lib/services/server-engines', () => ({DEFAULT_PROPERTIES: {}, PUMPKIN_INITIAL: {}, engine: () => ({}), resolveJar: async () => ({})}));
 mock.module('$lib/services/horizon-mods', () => ({seedHorizonInstanceMods: () => {}, ensureHorizonModsInstalled: async () => {}}));
+let atualizador: (avisa: (st: any) => void) => boolean = () => false;
+mock.module('$lib/services/auto-update', () => ({checkAndUpdate: async (avisa: (st: any) => void) => atualizador(avisa)}));
 const root = resolve(import.meta.dir, '../src/lib');
 Bun.plugin({name: 'svelte-state-test', setup(build) {
     build.onResolve({filter: /^\$lib\//}, args => {
@@ -27,7 +28,7 @@ Bun.plugin({name: 'svelte-state-test', setup(build) {
         return {contents: compileModule(javascript, {filename: args.path, generate: 'server'}).js.code, loader: 'js'};
     });
 }});
-const {app} = await import('../src/lib/state.svelte');
+const {app, toasts} = await import('../src/lib/state.svelte');
 await app.init();
 
 test('content installs release their lock after success and failure, and cannot overlap launch', async () => {
@@ -56,4 +57,13 @@ test('late mod progress cannot recreate a stuck launch bar or overwrite a real l
     expect(app.tasks.test).toBeUndefined();
     listeners.get('game://exit')!({owner: 'test', code: 0});
     expect(app.running.test).toBeUndefined();
+});
+
+test('a falha do atualizador assinado vira aviso, sem outro caminho de instalação', async () => {
+    atualizador = avisa => { avisa({state: 'error', message: 'offline'}); return false; };
+    const antes = toasts.list.length;
+    await app.checkUpdates(false);
+    expect(toasts.list.length).toBe(antes);
+    await app.checkUpdates(true);
+    expect(toasts.list.at(-1)?.text).toContain('tropicalia.gustavolara.pro/launcher');
 });

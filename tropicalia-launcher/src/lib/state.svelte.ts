@@ -1,7 +1,6 @@
 // Estado global do launcher (Svelte 5 runes). Persistido no plugin-store do Tauri.
 import { call, isTauri, kv, on, secrets } from '$lib/platform';
 import * as ms from '$lib/services/microsoft-auth';
-import { checkForLauncherUpdates, type CheckUpdateResult } from '$lib/services/updates';
 import { checkAndUpdate } from '$lib/services/auto-update';
 import { DEFAULT_PROPERTIES, PUMPKIN_INITIAL, engine, resolveJar } from '$lib/services/server-engines';
 import type {
@@ -134,10 +133,6 @@ class App {
 	/** modal de contas aberto (pela topbar ou ao tentar jogar sem conta) */
 	accountsOpen = $state(false);
 
-	/** Estado de atualização do launcher */
-	updateAvailable = $state<CheckUpdateResult | null>(null);
-	updateModalOpen = $state(false);
-	#updateDismissedThisSession = false;
 	/** atualização automática do desktop em andamento (apps.gustavolara.pro) */
 	selfUpdate = $state<{ version: string; progress: number; restarting: boolean } | null>(null);
 	/** Android: versão instalada e a nova encontrada pelo gl-updater (o botão de Ajustes vira "Instalar X"). */
@@ -325,47 +320,26 @@ class App {
 		}
 		// Desktop: primeiro o apps.gustavolara.pro (tauri-plugin-updater, assinado). Havendo versão nova, PERGUNTA
 		// (diálogo nativo; "Agora não" adia aquela versão por 24 h, salvo quando o usuário pediu a checagem) e só
-		// então baixa, instala por cima e reinicia. Só se ele falhar (fora do ar, sem build para esta plataforma)
-		// cai no manifesto antigo do tropicaliacraft.online com o modal.
-		if (isTauri) {
-			let failed = false;
-			let found = false;
-			let declined = false;
-			const updating = await checkAndUpdate(
-				(st) => {
-					if (st.state === 'error') failed = true;
-					else if (st.state === 'available') found = true;
-					else if (st.state === 'declined') declined = true;
-					else if (st.state === 'downloading') this.selfUpdate = { version: st.version, progress: st.progress, restarting: false };
-					else if (st.state === 'restarting') this.selfUpdate = { version: st.version, progress: 100, restarting: true };
-				},
-				{ force: forceModal }
-			);
-			if (updating) return;
-			this.selfUpdate = null;
-			if (!failed) {
-				if (forceModal && !found && !declined) toasts.ok('Seu launcher já está na versão mais recente!');
-				return;
-			}
-		}
-		try {
-			const res = await checkForLauncherUpdates();
-			if (res.hasUpdate) {
-				this.updateAvailable = res;
-				if (forceModal || !this.#updateDismissedThisSession) {
-					this.updateModalOpen = true;
-				}
-			} else if (forceModal) {
-				toasts.ok('Seu launcher já está na versão mais recente!');
-			}
-		} catch (e) {
-			if (forceModal) toasts.err(e);
-		}
-	}
-
-	dismissUpdateForSession() {
-		this.updateModalOpen = false;
-		this.#updateDismissedThisSession = true;
+		// então baixa, instala por cima e reinicia. É o único caminho de atualização: nada é instalado sem assinatura.
+		if (!isTauri) return;
+		let failed = false;
+		let found = false;
+		let declined = false;
+		const updating = await checkAndUpdate(
+			(st) => {
+				if (st.state === 'error') failed = true;
+				else if (st.state === 'available') found = true;
+				else if (st.state === 'declined') declined = true;
+				else if (st.state === 'downloading') this.selfUpdate = { version: st.version, progress: st.progress, restarting: false };
+				else if (st.state === 'restarting') this.selfUpdate = { version: st.version, progress: 100, restarting: true };
+			},
+			{ force: forceModal }
+		);
+		if (updating) return;
+		this.selfUpdate = null;
+		if (!forceModal) return;
+		if (failed) toasts.err('Não foi possível atualizar agora. Tente mais tarde ou baixe em tropicalia.gustavolara.pro/launcher.');
+		else if (!found && !declined) toasts.ok('Seu launcher já está na versão mais recente!');
 	}
 
 	async #listen() {

@@ -440,7 +440,7 @@
 
 					<div>
 						<label class="tp-label" for="cfg-join">{tr("Entrar Direto no Servidor (Auto-Join)")}</label>
-						<input id="cfg-join" class="tp-input font-mono" placeholder="Ex.: tropicaliacraft.online" bind:value={draft.autoJoin} />
+						<input id="cfg-join" class="tp-input font-mono" placeholder="Ex.: tropicaliacraft.gustavolara.pro" bind:value={draft.autoJoin} />
 						<p class="tp-help">{tr("Ao clicar em Jogar, conecta diretamente no endereço IP fornecido.")}</p>
 					</div>
 				</div>
