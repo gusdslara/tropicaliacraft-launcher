@@ -99,9 +99,8 @@ locally (the release key is never stored in the repository) and attached to the 
 **Auto-update.** The desktop app updates itself from `https://apps.gustavolara.pro/v1/tropicalia-launcher/tauri.json` only:
 it installs nothing that is not signed with the updater key. The Android APK uses the native `gl-updater` module.
 Desktop builds need the updater key: `TAURI_SIGNING_PRIVATE_KEY_PATH=~/.config/gustavolara-apps/tauri/tropicalia-launcher.key`
-(in CI, the `TAURI_SIGNING_PRIVATE_KEY` secret). Publish each bundle with
-`../apps-hub/publish.py tauri tropicalia-launcher <bundle> --sig <bundle>.sig --target <os-arch> --version X`
-and the APK with `../apps-hub/publish.py android tropicalia-launcher <apk>` (raise `-PtropicaliaVersionCode` first).
+(in CI, the `TAURI_SIGNING_PRIVATE_KEY` secret). Publish the desktop bundles of a release with
+`tropicalia-launcher/scripts/publish-desktop-hub.sh <version> "<notes>"` and the APK with `../apps-hub/publish.py android tropicalia-launcher <apk>` (raise `-PtropicaliaVersionCode` first).
 
 ### Pulling upstream changes
 
